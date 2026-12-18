@@ -6,9 +6,10 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/saudi_phone_helper.dart';
 import '../../../auth/presentation/widgets/auth_primary_button.dart';
 import '../../../auth/presentation/widgets/auth_text_field.dart';
+import '../../domain/models/admin_area_model.dart';
 import '../../domain/models/admin_store_model.dart';
-import '../../domain/models/store_delivery_area.dart';
 import '../../domain/repositories/admin_stores_repository.dart';
+import 'store_area_dropdown_field.dart';
 
 /// Modal dialog for Super Admin to create a new Store.
 class CreateStoreDialog extends StatefulWidget {
@@ -37,9 +38,48 @@ class _CreateStoreDialogState extends State<CreateStoreDialog> {
   final _addressController = TextEditingController();
   final _phoneController = TextEditingController();
 
+  List<AdminAreaModel> _areas = const [];
+  bool _isLoadingAreas = true;
+  String? _areasErrorMessage;
   String? _selectedAreaId;
   bool _isSubmitting = false;
   String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAreas();
+  }
+
+  Future<void> _loadAreas() async {
+    setState(() {
+      _isLoadingAreas = true;
+      _areasErrorMessage = null;
+    });
+
+    final result = await widget.storesRepository.getAreas();
+    if (!mounted) return;
+
+    if (result.isSuccess) {
+      final fetched = result.dataOrNull ?? const [];
+      setState(() {
+        _areas = fetched;
+        _isLoadingAreas = false;
+        _areasErrorMessage = fetched.isEmpty
+            ? 'No delivery areas configured on server.'
+            : null;
+        if (!fetched.any((area) => area.id == _selectedAreaId)) {
+          _selectedAreaId = null;
+        }
+      });
+    } else {
+      setState(() {
+        _isLoadingAreas = false;
+        _areasErrorMessage =
+            result.failureOrNull?.message ?? 'Failed to load delivery areas';
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -90,14 +130,22 @@ class _CreateStoreDialogState extends State<CreateStoreDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final isCompactScreen = MediaQuery.sizeOf(context).width < 600;
+    final dialogPadding = isCompactScreen
+        ? AppDimensions.spacingMd
+        : AppDimensions.spacingLg;
+
     return Dialog(
+      insetPadding: isCompactScreen
+          ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppDimensions.radiusLg),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
         child: Padding(
-          padding: const EdgeInsets.all(AppDimensions.spacingLg),
+          padding: EdgeInsets.all(dialogPadding),
           child: Form(
             key: _formKey,
             child: SingleChildScrollView(
@@ -108,30 +156,35 @@ class _CreateStoreDialogState extends State<CreateStoreDialog> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppColors.primaryLight,
-                              borderRadius: BorderRadius.circular(
-                                AppDimensions.radiusSm,
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryLight,
+                                borderRadius: BorderRadius.circular(
+                                  AppDimensions.radiusSm,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.add_business_rounded,
+                                color: AppColors.primaryDark,
+                                size: 24,
                               ),
                             ),
-                            child: const Icon(
-                              Icons.add_business_rounded,
-                              color: AppColors.primaryDark,
-                              size: 24,
+                            const SizedBox(width: AppDimensions.spacingSm),
+                            Flexible(
+                              child: Text(
+                                'Add New Store',
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.titleMedium.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: AppDimensions.spacingSm),
-                          Text(
-                            'Add New Store',
-                            style: AppTextStyles.titleMedium.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       IconButton(
                         icon: const Icon(Icons.close_rounded, size: 20),
@@ -186,62 +239,16 @@ class _CreateStoreDialogState extends State<CreateStoreDialog> {
                   ),
                   const SizedBox(height: AppDimensions.spacingSm),
 
-                  // Delivery Area Dropdown (Riyadh / Jeddah)
-                  DropdownButtonFormField<String>(
-                    key: const Key('store_area_dropdown'),
-                    initialValue: _selectedAreaId,
-                    decoration: InputDecoration(
-                      labelText: 'Delivery Area',
-                      hintText: 'Select delivery area',
-                      prefixIcon: const Icon(
-                        Icons.location_on_outlined,
-                        size: 20,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: AppDimensions.spacingMd,
-                        vertical: AppDimensions.spacingSm,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          AppDimensions.radiusMd,
-                        ),
-                        borderSide: const BorderSide(
-                          color: AppColors.borderStrong,
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          AppDimensions.radiusMd,
-                        ),
-                        borderSide: const BorderSide(
-                          color: AppColors.borderStrong,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          AppDimensions.radiusMd,
-                        ),
-                        borderSide: const BorderSide(
-                          color: AppColors.primary,
-                          width: 2,
-                        ),
-                      ),
-                    ),
-                    items: StoreDeliveryArea.supportedAreas.map((area) {
-                      return DropdownMenuItem<String>(
-                        value: area.areaId,
-                        child: Text(area.name),
-                      );
-                    }).toList(),
-                    onChanged: _isSubmitting
-                        ? null
-                        : (val) => setState(() => _selectedAreaId = val),
-                    validator: (val) {
-                      if (val == null || val.isEmpty) {
-                        return 'Please select a delivery area';
-                      }
-                      return null;
-                    },
+                  // Delivery Area Dropdown (loaded live from GET /stores/areas)
+                  StoreAreaDropdownField(
+                    dropdownKey: const Key('store_area_dropdown'),
+                    areas: _areas,
+                    selectedAreaId: _selectedAreaId,
+                    isLoading: _isLoadingAreas,
+                    isEnabled: !_isSubmitting,
+                    errorMessage: _areasErrorMessage,
+                    onRetry: _loadAreas,
+                    onChanged: (val) => setState(() => _selectedAreaId = val),
                   ),
                   const SizedBox(height: AppDimensions.spacingSm),
 
@@ -269,24 +276,70 @@ class _CreateStoreDialogState extends State<CreateStoreDialog> {
                   ),
                   const SizedBox(height: AppDimensions.spacingLg),
 
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cancelButton = TextButton(
                         onPressed: _isSubmitting
                             ? null
                             : () => Navigator.of(context).pop(),
                         child: const Text('Cancel'),
-                      ),
-                      const SizedBox(width: AppDimensions.spacingSm),
-                      AuthPrimaryButton(
-                        key: const Key('submit_store_button'),
-                        label: 'Create Store',
-                        width: 240,
-                        isLoading: _isSubmitting,
-                        onPressed: _handleSubmit,
-                      ),
-                    ],
+                      );
+
+                      final submitCallback =
+                          (_isLoadingAreas || _areas.isEmpty)
+                          ? null
+                          : _handleSubmit;
+
+                      if (constraints.maxWidth >= 340) {
+                        return Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            cancelButton,
+                            const SizedBox(width: AppDimensions.spacingSm),
+                            AuthPrimaryButton(
+                              key: const Key('submit_store_button'),
+                              label: 'Create Store',
+                              width: 240,
+                              isLoading: _isSubmitting,
+                              onPressed: submitCallback,
+                            ),
+                          ],
+                        );
+                      }
+
+                      if (constraints.maxWidth >= 310) {
+                        return Row(
+                          children: [
+                            cancelButton,
+                            const SizedBox(width: AppDimensions.spacingSm),
+                            Expanded(
+                              child: AuthPrimaryButton(
+                                key: const Key('submit_store_button'),
+                                label: 'Create Store',
+                                width: double.infinity,
+                                isLoading: _isSubmitting,
+                                onPressed: submitCallback,
+                              ),
+                            ),
+                          ],
+                        );
+                      }
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AuthPrimaryButton(
+                            key: const Key('submit_store_button'),
+                            label: 'Create Store',
+                            width: double.infinity,
+                            isLoading: _isSubmitting,
+                            onPressed: submitCallback,
+                          ),
+                          const SizedBox(height: AppDimensions.spacingSm),
+                          cancelButton,
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),

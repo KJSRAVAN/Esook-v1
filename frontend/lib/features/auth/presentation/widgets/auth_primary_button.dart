@@ -62,12 +62,15 @@ class AuthPrimaryButton extends StatelessWidget {
                     Icon(icon, size: 18),
                     const SizedBox(width: AppDimensions.spacingSm),
                   ],
-                  Text(
-                    label,
-                    style: AppTextStyles.labelLarge.copyWith(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
+                  Flexible(
+                    child: Text(
+                      label,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.labelLarge.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ],

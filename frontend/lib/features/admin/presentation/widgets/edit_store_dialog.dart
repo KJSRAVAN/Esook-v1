@@ -6,9 +6,10 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/saudi_phone_helper.dart';
 import '../../../auth/presentation/widgets/auth_primary_button.dart';
 import '../../../auth/presentation/widgets/auth_text_field.dart';
+import '../../domain/models/admin_area_model.dart';
 import '../../domain/models/admin_store_model.dart';
-import '../../domain/models/store_delivery_area.dart';
 import '../../domain/repositories/admin_stores_repository.dart';
+import 'store_area_dropdown_field.dart';
 
 /// Modal dialog for Super Admin to edit an existing Store.
 class EditStoreDialog extends StatefulWidget {
@@ -45,6 +46,9 @@ class _EditStoreDialogState extends State<EditStoreDialog> {
   late final TextEditingController _phoneController;
   late bool _isActive;
 
+  List<AdminAreaModel> _areas = const [];
+  bool _isLoadingAreas = true;
+  String? _areasErrorMessage;
   String? _selectedAreaId;
   bool _isSubmitting = false;
   String? _errorMessage;
@@ -58,12 +62,44 @@ class _EditStoreDialogState extends State<EditStoreDialog> {
     );
     _phoneController = TextEditingController(text: widget.store.phone ?? '');
     _isActive = widget.store.isActive;
+    _loadAreas();
+  }
 
-    // Preselect current area based on areaId / areaName / area
-    final currentArea = widget.store.area.isNotEmpty
-        ? widget.store.area
-        : (widget.store.areaName ?? widget.store.areaId);
-    _selectedAreaId = StoreDeliveryArea.resolveAreaId(currentArea);
+  Future<void> _loadAreas() async {
+    setState(() {
+      _isLoadingAreas = true;
+      _areasErrorMessage = null;
+    });
+
+    final result = await widget.storesRepository.getAreas();
+    if (!mounted) return;
+
+    if (result.isSuccess) {
+      final fetched = result.dataOrNull ?? const [];
+      final matchedAreaId = StoreAreaDropdownField.resolveMatchingAreaId(
+        fetched,
+        [
+          _selectedAreaId,
+          widget.store.areaId,
+          widget.store.areaName,
+          widget.store.area,
+        ],
+      );
+      setState(() {
+        _areas = fetched;
+        _isLoadingAreas = false;
+        _selectedAreaId = matchedAreaId;
+        _areasErrorMessage = fetched.isEmpty
+            ? 'No delivery areas configured on server.'
+            : null;
+      });
+    } else {
+      setState(() {
+        _isLoadingAreas = false;
+        _areasErrorMessage =
+            result.failureOrNull?.message ?? 'Failed to load delivery areas';
+      });
+    }
   }
 
   @override
@@ -209,62 +245,16 @@ class _EditStoreDialogState extends State<EditStoreDialog> {
                   ),
                   const SizedBox(height: AppDimensions.spacingSm),
 
-                  // Delivery Area Dropdown (Riyadh / Jeddah)
-                  DropdownButtonFormField<String>(
-                    key: const Key('edit_store_area_dropdown'),
-                    initialValue: _selectedAreaId,
-                    decoration: InputDecoration(
-                      labelText: 'Delivery Area',
-                      hintText: 'Select delivery area',
-                      prefixIcon: const Icon(
-                        Icons.location_on_outlined,
-                        size: 20,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: AppDimensions.spacingMd,
-                        vertical: AppDimensions.spacingSm,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          AppDimensions.radiusMd,
-                        ),
-                        borderSide: const BorderSide(
-                          color: AppColors.borderStrong,
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          AppDimensions.radiusMd,
-                        ),
-                        borderSide: const BorderSide(
-                          color: AppColors.borderStrong,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          AppDimensions.radiusMd,
-                        ),
-                        borderSide: const BorderSide(
-                          color: AppColors.primary,
-                          width: 2,
-                        ),
-                      ),
-                    ),
-                    items: StoreDeliveryArea.supportedAreas.map((area) {
-                      return DropdownMenuItem<String>(
-                        value: area.areaId,
-                        child: Text(area.name),
-                      );
-                    }).toList(),
-                    onChanged: _isSubmitting
-                        ? null
-                        : (val) => setState(() => _selectedAreaId = val),
-                    validator: (val) {
-                      if (val == null || val.isEmpty) {
-                        return 'Please select a delivery area';
-                      }
-                      return null;
-                    },
+                  // Delivery Area Dropdown (loaded live from GET /stores/areas)
+                  StoreAreaDropdownField(
+                    dropdownKey: const Key('edit_store_area_dropdown'),
+                    areas: _areas,
+                    selectedAreaId: _selectedAreaId,
+                    isLoading: _isLoadingAreas,
+                    isEnabled: !_isSubmitting,
+                    errorMessage: _areasErrorMessage,
+                    onRetry: _loadAreas,
+                    onChanged: (val) => setState(() => _selectedAreaId = val),
                   ),
                   const SizedBox(height: AppDimensions.spacingSm),
 
@@ -326,7 +316,10 @@ class _EditStoreDialogState extends State<EditStoreDialog> {
                         label: 'Save Changes',
                         width: 240,
                         isLoading: _isSubmitting,
-                        onPressed: _handleSubmit,
+                        onPressed:
+                            (_isLoadingAreas || _areas.isEmpty)
+                            ? null
+                            : _handleSubmit,
                       ),
                     ],
                   ),

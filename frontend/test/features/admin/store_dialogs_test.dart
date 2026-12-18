@@ -1,11 +1,15 @@
+import 'package:esouq/core/error/failures.dart';
 import 'package:esouq/core/utils/result.dart';
+import 'package:esouq/features/admin/domain/models/admin_area_model.dart';
 import 'package:esouq/features/admin/domain/models/admin_store_model.dart';
-import 'package:esouq/features/admin/domain/models/store_delivery_area.dart';
 import 'package:esouq/features/admin/domain/repositories/admin_stores_repository.dart';
 import 'package:esouq/features/admin/presentation/widgets/create_store_dialog.dart';
 import 'package:esouq/features/admin/presentation/widgets/edit_store_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+const String _liveRiyadhId = 'cmxfg8iyu0000d9zw107d9poz';
+const String _liveJeddahId = 'cmxfg8k7k0001d9zwi72qp24f';
 
 class FakeAdminStoresRepository implements AdminStoresRepository {
   String? lastCreatedName;
@@ -19,6 +23,16 @@ class FakeAdminStoresRepository implements AdminStoresRepository {
   String? lastUpdatedAddress;
   String? lastUpdatedPhone;
   bool? lastUpdatedIsActive;
+
+  Result<List<AdminAreaModel>> areasResult = Result.success(
+    const [
+      AdminAreaModel(id: _liveRiyadhId, name: 'Riyadh'),
+      AdminAreaModel(id: _liveJeddahId, name: 'Jeddah'),
+    ],
+  );
+
+  @override
+  Future<Result<List<AdminAreaModel>>> getAreas() async => areasResult;
 
   Result<AdminStoreModel> createResult = Result.success(
     const AdminStoreModel(id: 'new-store-1', name: 'New Store'),
@@ -102,6 +116,8 @@ void main() {
         ),
       );
 
+      await tester.pumpAndSettle();
+
       final dropdownFinder = find.byKey(const Key('store_area_dropdown'));
       expect(dropdownFinder, findsOneWidget);
 
@@ -112,6 +128,30 @@ void main() {
       expect(find.text('Jeddah').hitTestable(), findsOneWidget);
     });
 
+    testWidgets('shows error and retries when loading areas fails', (tester) async {
+      setupViewport(tester);
+      repository.areasResult = Result.failure(
+        const ServerFailure(message: 'Unable to load areas'),
+      );
+      await tester.pumpWidget(
+        buildTestableWidget(
+          CreateStoreDialog(storesRepository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unable to load areas'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+
+      repository.areasResult = Result.success(
+        const [AdminAreaModel(id: _liveRiyadhId, name: 'Riyadh')],
+      );
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('store_area_dropdown')), findsOneWidget);
+    });
+
     testWidgets('requires delivery area selection', (tester) async {
       setupViewport(tester);
       await tester.pumpWidget(
@@ -119,6 +159,7 @@ void main() {
           CreateStoreDialog(storesRepository: repository),
         ),
       );
+      await tester.pumpAndSettle();
 
       await tester.enterText(
         find.byKey(const Key('store_name_field')),
@@ -139,6 +180,7 @@ void main() {
           CreateStoreDialog(storesRepository: repository),
         ),
       );
+      await tester.pumpAndSettle();
 
       await tester.enterText(
         find.byKey(const Key('store_name_field')),
@@ -154,8 +196,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repository.lastCreatedName, 'Fresh Mart Riyadh');
-      expect(repository.lastCreatedAreaId, StoreDeliveryArea.riyadhId);
-      expect(repository.lastCreatedAreaId, 'cmu5u0i810000vy8ilejcv1rz');
+      expect(repository.lastCreatedAreaId, _liveRiyadhId);
       expect(repository.lastCreatedAreaId, isNot('Riyadh'));
     });
 
@@ -166,6 +207,7 @@ void main() {
           CreateStoreDialog(storesRepository: repository),
         ),
       );
+      await tester.pumpAndSettle();
 
       await tester.enterText(
         find.byKey(const Key('store_name_field')),
@@ -181,8 +223,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repository.lastCreatedName, 'Fresh Mart Jeddah');
-      expect(repository.lastCreatedAreaId, StoreDeliveryArea.jeddahId);
-      expect(repository.lastCreatedAreaId, 'cmu5u0ink0001vy8i7hu36wkg');
+      expect(repository.lastCreatedAreaId, _liveJeddahId);
       expect(repository.lastCreatedAreaId, isNot('Jeddah'));
     });
 
@@ -193,6 +234,7 @@ void main() {
           CreateStoreDialog(storesRepository: repository),
         ),
       );
+      await tester.pumpAndSettle();
 
       await tester.enterText(
         find.byKey(const Key('store_name_field')),
@@ -222,6 +264,7 @@ void main() {
           CreateStoreDialog(storesRepository: repository),
         ),
       );
+      await tester.pumpAndSettle();
 
       await tester.enterText(
         find.byKey(const Key('store_name_field')),
@@ -251,6 +294,7 @@ void main() {
           CreateStoreDialog(storesRepository: repository),
         ),
       );
+      await tester.pumpAndSettle();
 
       await tester.enterText(
         find.byKey(const Key('store_name_field')),
@@ -282,6 +326,7 @@ void main() {
           CreateStoreDialog(storesRepository: repository),
         ),
       );
+      await tester.pumpAndSettle();
 
       await tester.enterText(
         find.byKey(const Key('store_name_field')),
@@ -304,6 +349,90 @@ void main() {
       expect(find.text('Please enter a valid contact phone number'), findsOneWidget);
       expect(repository.lastCreatedPhone, isNull);
     });
+
+    testWidgets('keeps Cancel and Create Store inside dialog bounds on mobile width (360px)', (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          CreateStoreDialog(storesRepository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+
+      final dialogRect = tester.getRect(find.byType(Dialog));
+      final cancelRect = tester.getRect(find.text('Cancel'));
+      final submitRect = tester.getRect(find.byKey(const Key('submit_store_button')));
+
+      expect(cancelRect.left, greaterThanOrEqualTo(dialogRect.left));
+      expect(cancelRect.right, lessThanOrEqualTo(dialogRect.right));
+      expect(submitRect.left, greaterThanOrEqualTo(dialogRect.left));
+      expect(submitRect.right, lessThanOrEqualTo(dialogRect.right));
+      expect(cancelRect.top, greaterThanOrEqualTo(submitRect.bottom));
+    });
+
+    testWidgets('stacks actions and stays scrollable on extra narrow short mobile (280x420)', (tester) async {
+      tester.view.physicalSize = const Size(280, 420);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          CreateStoreDialog(storesRepository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+
+      final submitFinder = find.byKey(const Key('submit_store_button'));
+      await tester.ensureVisible(submitFinder);
+      await tester.pumpAndSettle();
+
+      final dialogRect = tester.getRect(find.byType(Dialog));
+      final submitRect = tester.getRect(submitFinder);
+      final cancelRect = tester.getRect(find.text('Cancel'));
+
+      expect(submitRect.left, greaterThanOrEqualTo(dialogRect.left));
+      expect(submitRect.right, lessThanOrEqualTo(dialogRect.right));
+      expect(cancelRect.left, greaterThanOrEqualTo(dialogRect.left));
+      expect(cancelRect.right, lessThanOrEqualTo(dialogRect.right));
+      expect(cancelRect.top, greaterThanOrEqualTo(submitRect.bottom));
+    });
+
+    testWidgets('preserves 240px Create Store button on desktop layout (1280x800)', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          CreateStoreDialog(storesRepository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final dialogRect = tester.getRect(find.byType(Dialog));
+      final cancelRect = tester.getRect(find.text('Cancel'));
+      final submitRect = tester.getRect(find.byKey(const Key('submit_store_button')));
+
+      expect(submitRect.width, 240);
+      expect(submitRect.right, lessThanOrEqualTo(dialogRect.right));
+      expect(submitRect.left, greaterThan(cancelRect.right));
+    });
   });
 
   group('EditStoreDialog', () {
@@ -313,7 +442,7 @@ void main() {
         id: 'store-1',
         name: 'Riyadh Branch',
         area: 'Riyadh',
-        areaId: StoreDeliveryArea.riyadhId,
+        areaId: _liveRiyadhId,
         phone: '+966112345678',
         isActive: true,
       );
@@ -326,6 +455,7 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
 
       expect(find.text('Riyadh'), findsOneWidget);
     });
@@ -336,7 +466,7 @@ void main() {
         id: 'store-2',
         name: 'Jeddah Branch',
         area: 'Jeddah',
-        areaId: StoreDeliveryArea.jeddahId,
+        areaId: _liveJeddahId,
         phone: '+966126543210',
         isActive: true,
       );
@@ -349,6 +479,7 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
 
       expect(find.text('Jeddah'), findsOneWidget);
     });
@@ -359,7 +490,7 @@ void main() {
         id: 'store-1',
         name: 'Branch 1',
         area: 'Riyadh',
-        areaId: StoreDeliveryArea.riyadhId,
+        areaId: _liveRiyadhId,
         isActive: true,
       );
 
@@ -371,6 +502,7 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('edit_store_area_dropdown')));
       await tester.pumpAndSettle();
@@ -381,8 +513,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repository.lastUpdatedStoreId, 'store-1');
-      expect(repository.lastUpdatedAreaId, StoreDeliveryArea.jeddahId);
-      expect(repository.lastUpdatedAreaId, 'cmu5u0ink0001vy8i7hu36wkg');
+      expect(repository.lastUpdatedAreaId, _liveJeddahId);
       expect(repository.lastUpdatedAreaId, isNot('Jeddah'));
     });
 
@@ -392,7 +523,7 @@ void main() {
         id: 'store-2',
         name: 'Branch 2',
         area: 'Jeddah',
-        areaId: StoreDeliveryArea.jeddahId,
+        areaId: _liveJeddahId,
         isActive: true,
       );
 
@@ -404,6 +535,7 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('edit_store_area_dropdown')));
       await tester.pumpAndSettle();
@@ -414,8 +546,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repository.lastUpdatedStoreId, 'store-2');
-      expect(repository.lastUpdatedAreaId, StoreDeliveryArea.riyadhId);
-      expect(repository.lastUpdatedAreaId, 'cmu5u0i810000vy8ilejcv1rz');
+      expect(repository.lastUpdatedAreaId, _liveRiyadhId);
       expect(repository.lastUpdatedAreaId, isNot('Riyadh'));
     });
 
@@ -425,7 +556,7 @@ void main() {
         id: 'store-1',
         name: 'Branch 1',
         area: 'Riyadh',
-        areaId: StoreDeliveryArea.riyadhId,
+        areaId: _liveRiyadhId,
         phone: '+966112345678',
         isActive: true,
       );
@@ -438,6 +569,7 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
 
       await tester.enterText(
         find.byKey(const Key('edit_store_phone_field')),
@@ -456,7 +588,7 @@ void main() {
         id: 'store-1',
         name: 'Branch 1',
         area: 'Riyadh',
-        areaId: StoreDeliveryArea.riyadhId,
+        areaId: _liveRiyadhId,
         phone: '+966112345678',
         isActive: true,
       );
@@ -469,6 +601,7 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
 
       await tester.enterText(
         find.byKey(const Key('edit_store_phone_field')),
