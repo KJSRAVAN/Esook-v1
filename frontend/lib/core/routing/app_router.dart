@@ -77,7 +77,7 @@ abstract final class AppRouter {
         final email =
             args?['email'] as String? ??
             uri.queryParameters['email'] ??
-            'admin@esouq.com';
+            'admin@esouqstore.com';
         return MaterialPageRoute<void>(
           settings: settings,
           builder: (_) => AdminMagicLinkPendingScreen(email: email),

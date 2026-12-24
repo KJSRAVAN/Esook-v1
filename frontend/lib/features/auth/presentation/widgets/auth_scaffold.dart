@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/esouq_logo.dart';
 
 /// Reusable responsive layout scaffold for authentication screens.
 ///
@@ -92,21 +93,12 @@ class AuthScaffold extends StatelessWidget {
                         Center(child: headerBadge!),
                         const SizedBox(height: AppDimensions.spacingLg),
                       ] else ...[
-                        Center(
-                          child: Container(
-                            width: 56,
-                            height: 56,
-                            decoration: BoxDecoration(
-                              color: AppColors.primaryLight,
-                              borderRadius: BorderRadius.circular(
-                                AppDimensions.radiusMd,
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.shopping_bag_outlined,
-                              color: AppColors.primaryDark,
-                              size: 30,
-                            ),
+                        const Center(
+                          child: EsouqLogo(
+                            key: Key('auth_default_esouq_logo'),
+                            size: 64,
+                            borderRadius: AppDimensions.radiusLg,
+                            fallbackIcon: Icons.shopping_bag_outlined,
                           ),
                         ),
                         const SizedBox(height: AppDimensions.spacingLg),

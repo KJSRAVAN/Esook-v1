@@ -5,6 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/currency_formatter.dart';
 import '../../application/wishlist_notifier.dart';
 import '../../cart/application/cart_notifier.dart';
 import '../../domain/models/product_model.dart';
@@ -17,6 +18,7 @@ class ProductCard extends StatelessWidget {
   final String currency;
   final CartNotifier? cartNotifier;
   final WishlistNotifier? wishlistNotifier;
+  final String keyPrefix;
 
   const ProductCard({
     super.key,
@@ -25,6 +27,7 @@ class ProductCard extends StatelessWidget {
     this.currency = AppConstants.defaultCurrency,
     this.cartNotifier,
     this.wishlistNotifier,
+    this.keyPrefix = '',
   });
 
   @override
@@ -259,7 +262,23 @@ class ProductCard extends StatelessWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
-                                      '${product.price.toStringAsFixed(2)} $currency',
+                                      CurrencyFormatter.format(
+                                        product.offerPrice!,
+                                        currency: currency,
+                                      ),
+                                      style: AppTextStyles.titleMedium.copyWith(
+                                        color: context.primaryAccentTextColor,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    Text(
+                                      CurrencyFormatter.format(
+                                        product.price,
+                                        currency: currency,
+                                      ),
                                       style: AppTextStyles.bodySmall.copyWith(
                                         color: context.textTertiaryColor,
                                         fontSize: 10,
@@ -268,20 +287,13 @@ class ProductCard extends StatelessWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
-                                    Text(
-                                      '${product.offerPrice!.toStringAsFixed(2)} $currency',
-                                      style: AppTextStyles.titleMedium.copyWith(
-                                        color: const Color(0xFFDC2626),
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 13,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
                                   ],
                                 )
                               : Text(
-                                  '${product.price.toStringAsFixed(2)} $currency',
+                                  CurrencyFormatter.format(
+                                    product.price,
+                                    currency: currency,
+                                  ),
                                   style: AppTextStyles.titleMedium.copyWith(
                                     color: context.primaryAccentTextColor,
                                     fontWeight: FontWeight.w800,
@@ -330,7 +342,7 @@ class ProductCard extends StatelessWidget {
             color: AppColors.primary,
             borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
             child: InkWell(
-              key: Key('add_to_cart_${product.id}'),
+              key: Key('${keyPrefix}add_to_cart_${product.id}'),
               onTap: () => notifier.addItem(
                 product.primaryVariantOrProductId,
                 1,
@@ -378,7 +390,7 @@ class ProductCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               InkWell(
-                key: Key('cart_decrement_${product.id}'),
+                key: Key('${keyPrefix}cart_decrement_${product.id}'),
                 onTap: () => notifier.setQuantity(product.id, quantity - 1),
                 borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
                 child: Padding(
@@ -405,7 +417,7 @@ class ProductCard extends StatelessWidget {
                 ),
               ),
               InkWell(
-                key: Key('cart_increment_${product.id}'),
+                key: Key('${keyPrefix}cart_increment_${product.id}'),
                 onTap: canIncrement
                     ? () => notifier.setQuantity(product.id, quantity + 1)
                     : null,
@@ -441,7 +453,7 @@ class ProductCard extends StatelessWidget {
           shape: const CircleBorder(),
           elevation: 1.5,
           child: InkWell(
-            key: Key('wishlist_toggle_${product.id}'),
+            key: Key('${keyPrefix}wishlist_toggle_${product.id}'),
             onTap: () => notifier.toggle(product),
             customBorder: const CircleBorder(),
             child: Tooltip(

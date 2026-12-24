@@ -51,12 +51,12 @@ void main() {
       MaterialApp(
         theme: AppTheme.lightTheme,
         home: const Scaffold(
-          body: ProductCard(product: testProduct, currency: 'AED'),
+          body: ProductCard(product: testProduct, currency: 'USD'),
         ),
       ),
     );
 
-    expect(find.text('1.25 AED'), findsOneWidget);
+    expect(find.text('1.25 USD'), findsOneWidget);
   });
 
   testWidgets(

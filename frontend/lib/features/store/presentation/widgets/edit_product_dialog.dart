@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -427,9 +428,10 @@ class _EditProductDialogState extends State<EditProductDialog> {
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
-                          decoration: const InputDecoration(
-                            labelText: 'Price (AED) *',
-                            prefixText: 'AED ',
+                          decoration: InputDecoration(
+                            labelText:
+                                'Price (${AppConstants.defaultCurrency}) *',
+                            prefixText: '${AppConstants.defaultCurrency} ',
                           ),
                           validator: (val) {
                             if (val == null || val.trim().isEmpty) {
@@ -451,10 +453,11 @@ class _EditProductDialogState extends State<EditProductDialog> {
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
-                          decoration: const InputDecoration(
-                            labelText: 'Offer Price (AED) (Optional)',
+                          decoration: InputDecoration(
+                            labelText:
+                                'Offer Price (${AppConstants.defaultCurrency}) (Optional)',
                             hintText: 'e.g. 9.99 (Leave blank to remove offer)',
-                            prefixText: 'AED ',
+                            prefixText: '${AppConstants.defaultCurrency} ',
                           ),
                           validator: (val) {
                             if (val != null && val.trim().isNotEmpty) {

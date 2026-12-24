@@ -366,7 +366,7 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
                             enabled: !_isEmailLocked && !_isSaving,
                             keyboardType: TextInputType.emailAddress,
                             decoration: InputDecoration(
-                              hintText: 'name@example.com',
+                              hintText: 'customer@esouqstore.com',
                               prefixIcon: Icon(
                                 Icons.email_outlined,
                                 color: _isEmailLocked

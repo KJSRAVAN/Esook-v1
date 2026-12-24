@@ -304,7 +304,7 @@ void main() {
 
     // Dialog pops and updated price is displayed
     expect(find.text('Fresh Apples 1kg updated successfully'), findsOneWidget);
-    expect(find.text('9.25 AED'), findsOneWidget);
+    expect(find.text('9.25 SAR'), findsOneWidget);
   });
 
   testWidgets('Customer role does NOT see Add Product FAB or edit/toggle controls', (tester) async {
@@ -377,10 +377,10 @@ void main() {
 
     // Verify product with offer is rendered
     expect(find.text('Special Honey 500g'), findsOneWidget);
-    // Regular price 20.00 AED
-    expect(find.text('20.00 AED'), findsOneWidget);
-    // Offer price 15.00 AED
-    expect(find.text('15.00 AED'), findsOneWidget);
+    // Regular price 20.00 SAR
+    expect(find.text('20.00 SAR'), findsOneWidget);
+    // Offer price 15.00 SAR
+    expect(find.text('15.00 SAR'), findsOneWidget);
     // Discount badge: (20 - 15) / 20 = 25%
     expect(find.text('-25%'), findsOneWidget);
   });

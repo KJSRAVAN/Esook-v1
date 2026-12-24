@@ -6,6 +6,7 @@ import '../../../../core/routing/role_routing.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/utils/auth_phone_helper.dart';
+import '../../../../core/widgets/esouq_logo.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../widgets/auth_error_banner.dart';
 import '../widgets/auth_password_field.dart';
@@ -97,19 +98,14 @@ class _RiderLoginScreenState extends State<RiderLoginScreen> {
       showBackButton: true,
       onBackPressed: () =>
           Navigator.of(context).pushReplacementNamed(AppRoutes.login),
-      headerBadge: Container(
-        width: 64,
-        height: 64,
-        decoration: BoxDecoration(
-          color: const Color(0xFFFFF7ED), // Amber/Orange-50
-          borderRadius: BorderRadius.circular(AppDimensions.radiusLg),
-          border: Border.all(color: const Color(0xFFFED7AA)), // Orange-200
-        ),
-        child: const Icon(
-          Icons.delivery_dining_rounded,
-          color: Color(0xFFEA580C), // Orange-600
-          size: 36,
-        ),
+      headerBadge: const EsouqLogo(
+        key: Key('rider_login_esouq_logo'),
+        size: 64,
+        borderRadius: AppDimensions.radiusLg,
+        backgroundColor: Color(0xFFFFF7ED),
+        borderColor: Color(0xFFFED7AA),
+        iconColor: Color(0xFFEA580C),
+        fallbackIcon: Icons.delivery_dining_rounded,
       ),
       title: 'Rider Partner Portal',
       subtitle: 'Sign in to accept delivery batches and navigate routes',

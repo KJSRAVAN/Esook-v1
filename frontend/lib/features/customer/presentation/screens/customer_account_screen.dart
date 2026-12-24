@@ -292,7 +292,7 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                                                           .isNotEmpty ==
                                                       true
                                                   ? _currentUser!.fullName
-                                                  : 'eSOuQ Customer',
+                                                  : 'ESOUQ Customer',
                                               key: const Key(
                                                 'account_user_name',
                                               ),

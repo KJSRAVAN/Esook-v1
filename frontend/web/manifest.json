@@ -1,11 +1,11 @@
 {
-    "name": "esouq",
-    "short_name": "esouq",
+    "name": "ESOUQ",
+    "short_name": "ESOUQ",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#025D34",
+    "theme_color": "#025D34",
+    "description": "ESOUQ — Fresh Groceries Delivered.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

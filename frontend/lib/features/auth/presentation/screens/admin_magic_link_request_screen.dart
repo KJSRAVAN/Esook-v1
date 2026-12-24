@@ -5,6 +5,7 @@ import '../../../../core/routing/app_routes.dart';
 import '../../../../core/routing/role_routing.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
+import '../../../../core/widgets/esouq_logo.dart';
 import '../../domain/models/user_role.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../widgets/auth_error_banner.dart';
@@ -103,19 +104,14 @@ class _AdminMagicLinkRequestScreenState
       showBackButton: true,
       onBackPressed: () =>
           Navigator.of(context).pushReplacementNamed(AppRoutes.login),
-      headerBadge: Container(
-        width: 64,
-        height: 64,
-        decoration: BoxDecoration(
-          color: const Color(0xFFF1F5F9), // Slate-100
-          borderRadius: BorderRadius.circular(AppDimensions.radiusLg),
-          border: Border.all(color: const Color(0xFFCBD5E1)), // Slate-300
-        ),
-        child: const Icon(
-          Icons.admin_panel_settings_rounded,
-          color: Color(0xFF334155), // Slate-700
-          size: 36,
-        ),
+      headerBadge: const EsouqLogo(
+        key: Key('admin_login_esouq_logo'),
+        size: 64,
+        borderRadius: AppDimensions.radiusLg,
+        backgroundColor: Color(0xFFF1F5F9),
+        borderColor: Color(0xFFCBD5E1),
+        iconColor: Color(0xFF334155),
+        fallbackIcon: Icons.admin_panel_settings_rounded,
       ),
       title: 'Admin Portal',
       subtitle:
@@ -140,7 +136,7 @@ class _AdminMagicLinkRequestScreenState
             AuthTextField(
               controller: _emailController,
               label: 'Administrator Email',
-              hintText: 'admin@esook.store',
+              hintText: 'admin@esouqstore.com',
               prefixIcon: Icons.email_outlined,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,

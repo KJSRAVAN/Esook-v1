@@ -6,6 +6,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/routing/app_routes.dart';
 import '../../../../core/storage/flutter_secure_storage_impl.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/esouq_logo.dart';
 import '../../../auth/data/repositories/auth_repository_impl.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
@@ -310,22 +311,17 @@ class _StoreShellState extends State<StoreShell> {
               padding: const EdgeInsets.symmetric(vertical: 16.0),
               child: Column(
                 children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryLight,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(
-                      Icons.storefront_rounded,
-                      color: AppColors.primary,
-                      size: 24,
-                    ),
+                  const EsouqLogo(
+                    key: Key('store_shell_esouq_logo'),
+                    size: 44,
+                    borderRadius: 8,
+                    backgroundColor: AppColors.primaryLight,
+                    iconColor: AppColors.primary,
+                    fallbackIcon: Icons.storefront_rounded,
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'eSOuQ Store',
+                    'ESOUQ Store',
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11),
                   ),
                 ],

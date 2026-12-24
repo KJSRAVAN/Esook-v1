@@ -7,6 +7,7 @@ import '../../../../core/storage/flutter_secure_storage_impl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/currency_formatter.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
 import '../../../auth/presentation/widgets/auth_scope.dart';
 import '../../../customer/domain/models/product_model.dart';
@@ -757,7 +758,7 @@ class _AdminStoreCatalogScreenState extends State<AdminStoreCatalogScreen> {
                     Row(
                       children: [
                         Text(
-                          '${product.price.toStringAsFixed(2)} AED',
+                          CurrencyFormatter.format(product.price),
                           style: AppTextStyles.bodySmall.copyWith(
                             color: AppColors.textTertiary,
                             decoration: TextDecoration.lineThrough,
@@ -787,7 +788,7 @@ class _AdminStoreCatalogScreenState extends State<AdminStoreCatalogScreen> {
                       ],
                     ),
                     Text(
-                      '${product.offerPrice!.toStringAsFixed(2)} AED',
+                      CurrencyFormatter.format(product.offerPrice!),
                       style: AppTextStyles.labelLarge.copyWith(
                         color: const Color(0xFFDC2626),
                         fontWeight: FontWeight.w800,
@@ -795,7 +796,7 @@ class _AdminStoreCatalogScreenState extends State<AdminStoreCatalogScreen> {
                     ),
                   ] else
                     Text(
-                      '${product.price.toStringAsFixed(2)} AED',
+                      CurrencyFormatter.format(product.price),
                       style: AppTextStyles.labelLarge.copyWith(
                         color: AppColors.primary,
                         fontWeight: FontWeight.w700,

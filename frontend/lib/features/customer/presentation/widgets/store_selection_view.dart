@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/location/location_service.dart';
@@ -24,6 +25,10 @@ class StoreSelectionView extends StatefulWidget {
   final StoreModel? currentSelectedStore;
   final ValueChanged<StoreModel> onStoreSelected;
   final VoidCallback? onCancel;
+  final Widget? topHeader;
+  final Key? customScrollViewKey;
+  final String searchQuery;
+  final ValueListenable<int>? nearbyTrigger;
 
   const StoreSelectionView({
     super.key,
@@ -32,6 +37,10 @@ class StoreSelectionView extends StatefulWidget {
     this.currentSelectedStore,
     required this.onStoreSelected,
     this.onCancel,
+    this.topHeader,
+    this.customScrollViewKey,
+    this.searchQuery = '',
+    this.nearbyTrigger,
   });
 
   @override
@@ -64,7 +73,22 @@ class _StoreSelectionViewState extends State<StoreSelectionView>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.nearbyTrigger?.addListener(_onExternalNearbyTrigger);
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadAllStores());
+  }
+
+  @override
+  void didUpdateWidget(covariant StoreSelectionView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.nearbyTrigger != widget.nearbyTrigger) {
+      oldWidget.nearbyTrigger?.removeListener(_onExternalNearbyTrigger);
+      widget.nearbyTrigger?.addListener(_onExternalNearbyTrigger);
+    }
+  }
+
+  void _onExternalNearbyTrigger() {
+    if (!mounted || _isLoading) return;
+    unawaited(_loadNearbyStores(userInitiated: true));
   }
 
   @override
@@ -76,6 +100,7 @@ class _StoreSelectionViewState extends State<StoreSelectionView>
 
   @override
   void dispose() {
+    widget.nearbyTrigger?.removeListener(_onExternalNearbyTrigger);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -179,19 +204,62 @@ class _StoreSelectionViewState extends State<StoreSelectionView>
     }
   }
 
+  List<StoreModel> get _visibleStores {
+    final query = widget.searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return _stores;
+    return _stores.where((store) {
+      return store.name.toLowerCase().contains(query) ||
+          store.area.toLowerCase().contains(query) ||
+          (store.address?.toLowerCase().contains(query) ?? false);
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.topHeader != null) {
+      return RefreshIndicator(
+        onRefresh: () => _nearbyMode
+            ? _loadNearbyStores(userInitiated: true)
+            : _loadAllStores(),
+        child: CustomScrollView(
+          key: widget.customScrollViewKey ??
+              const Key('customer_home_scroll_view'),
+          slivers: [
+            SliverToBoxAdapter(child: widget.topHeader!),
+            SliverToBoxAdapter(
+              child: _buildHeaderAndFilters(context, compactHome: true),
+            ),
+            ..._buildBodySlivers(context),
+          ],
+        ),
+      );
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Header
+        _buildHeaderAndFilters(context, compactHome: false),
+        const Divider(height: 1),
+        _buildModalListBody(context),
+      ],
+    );
+  }
+
+  Widget _buildHeaderAndFilters(
+    BuildContext context, {
+    required bool compactHome,
+  }) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             AppDimensions.spacingMd,
+            compactHome ? AppDimensions.spacingSm : AppDimensions.spacingMd,
             AppDimensions.spacingMd,
-            AppDimensions.spacingMd,
-            AppDimensions.spacingSm,
+            AppDimensions.spacingXs,
           ),
           child: Row(
             children: [
@@ -204,7 +272,7 @@ class _StoreSelectionViewState extends State<StoreSelectionView>
                 child: const Icon(
                   Icons.storefront_rounded,
                   color: AppColors.primaryDark,
-                  size: 20,
+                  size: 18,
                 ),
               ),
               const SizedBox(width: AppDimensions.spacingSm),
@@ -218,12 +286,13 @@ class _StoreSelectionViewState extends State<StoreSelectionView>
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Text(
-                      'Choose a local store to browse fresh items',
-                      style: AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
+                    if (!compactHome)
+                      Text(
+                        'Choose a local store to browse fresh items',
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -338,121 +407,164 @@ class _StoreSelectionViewState extends State<StoreSelectionView>
               ],
             ),
           ),
-
-        const Divider(height: 1),
-
-        // Body Content
-        if (_isLoading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: AppDimensions.spacing2xl),
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      AppColors.primary,
-                    ),
-                  ),
-                  SizedBox(height: AppDimensions.spacingMd),
-                  Text(
-                    'Finding nearby stores...',
-                    style: TextStyle(
-                      color: AppColors.textTertiary,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          )
-        else if (_errorMessage != null)
-          Padding(
-            padding: const EdgeInsets.all(AppDimensions.spacingLg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.store_mall_directory_outlined,
-                  size: 48,
-                  color: AppColors.error,
-                ),
-                const SizedBox(height: AppDimensions.spacingSm),
-                Text('Could Not Load Stores', style: AppTextStyles.titleMedium),
-                const SizedBox(height: AppDimensions.spacingXs),
-                Text(
-                  _errorMessage!,
-                  style: AppTextStyles.bodySmall,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppDimensions.spacingMd),
-                ElevatedButton.icon(
-                  onPressed: _nearbyMode
-                      ? () => _loadNearbyStores(userInitiated: true)
-                      : () => _loadAllStores(),
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: const Text('Try Again'),
-                ),
-              ],
-            ),
-          )
-        else if (_stores.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(AppDimensions.spacing2xl),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.storefront_outlined,
-                  size: 48,
-                  color: AppColors.textTertiary,
-                ),
-                const SizedBox(height: AppDimensions.spacingSm),
-                Text(
-                  _nearbyMode
-                      ? 'No Nearby Stores Within ${_selectedRadiusKm.toInt()} km'
-                      : 'No Active Stores Found',
-                  style: AppTextStyles.titleMedium,
-                ),
-                const SizedBox(height: AppDimensions.spacingXs),
-                Text(
-                  _nearbyMode
-                      ? 'Try increasing the search radius or view all stores.'
-                      : 'There are currently no active supermarkets serving this region.',
-                  style: AppTextStyles.bodySmall,
-                  textAlign: TextAlign.center,
-                ),
-                if (_nearbyMode) ...[
-                  const SizedBox(height: AppDimensions.spacingMd),
-                  OutlinedButton(
-                    onPressed: () => _loadAllStores(),
-                    child: const Text('Show All Stores'),
-                  ),
-                ],
-              ],
-            ),
-          )
-        else
-          Flexible(
-            child: ListView.separated(
-              shrinkWrap: true,
-              padding: const EdgeInsets.all(AppDimensions.spacingMd),
-              itemCount: _stores.length,
-              separatorBuilder: (_, __) =>
-                  const SizedBox(height: AppDimensions.spacingSm),
-              itemBuilder: (context, index) {
-                final store = _stores[index];
-                final isSelected = widget.currentSelectedStore?.id == store.id;
-                return StoreCard(
-                  store: store,
-                  isSelected: isSelected,
-                  onTap: () => widget.onStoreSelected(store),
-                );
-              },
-            ),
-          ),
       ],
+    );
+  }
+
+  List<Widget> _buildBodySlivers(BuildContext context) {
+    final stores = _visibleStores;
+    if (_isLoading || _errorMessage != null || stores.isEmpty) {
+      return [
+        SliverToBoxAdapter(child: _buildStatusStateBox(stores)),
+      ];
+    }
+
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(
+          AppDimensions.spacingMd,
+          AppDimensions.spacingXs,
+          AppDimensions.spacingMd,
+          AppDimensions.spacingLg,
+        ),
+        sliver: SliverList.separated(
+          itemCount: stores.length,
+          separatorBuilder: (_, __) =>
+              const SizedBox(height: AppDimensions.spacingSm),
+          itemBuilder: (context, index) {
+            final store = stores[index];
+            final isSelected = widget.currentSelectedStore?.id == store.id;
+            return StoreCard(
+              store: store,
+              isSelected: isSelected,
+              onTap: () => widget.onStoreSelected(store),
+            );
+          },
+        ),
+      ),
+    ];
+  }
+
+  Widget _buildModalListBody(BuildContext context) {
+    final stores = _visibleStores;
+    if (_isLoading || _errorMessage != null || stores.isEmpty) {
+      return _buildStatusStateBox(stores);
+    }
+
+    return Flexible(
+      child: ListView.separated(
+        shrinkWrap: true,
+        padding: const EdgeInsets.all(AppDimensions.spacingMd),
+        itemCount: stores.length,
+        separatorBuilder: (_, __) =>
+            const SizedBox(height: AppDimensions.spacingSm),
+        itemBuilder: (context, index) {
+          final store = stores[index];
+          final isSelected = widget.currentSelectedStore?.id == store.id;
+          return StoreCard(
+            store: store,
+            isSelected: isSelected,
+            onTap: () => widget.onStoreSelected(store),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildStatusStateBox(List<StoreModel> visibleStores) {
+    if (_isLoading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: AppDimensions.spacing2xl),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(
+                strokeWidth: 2.5,
+                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+              ),
+              SizedBox(height: AppDimensions.spacingMd),
+              Text(
+                'Finding nearby stores...',
+                style: TextStyle(color: AppColors.textTertiary, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_errorMessage != null) {
+      return Padding(
+        padding: const EdgeInsets.all(AppDimensions.spacingLg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.store_mall_directory_outlined,
+              size: 48,
+              color: AppColors.error,
+            ),
+            const SizedBox(height: AppDimensions.spacingSm),
+            Text('Could Not Load Stores', style: AppTextStyles.titleMedium),
+            const SizedBox(height: AppDimensions.spacingXs),
+            Text(
+              _errorMessage!,
+              style: AppTextStyles.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppDimensions.spacingMd),
+            ElevatedButton.icon(
+              onPressed: _nearbyMode
+                  ? () => _loadNearbyStores(userInitiated: true)
+                  : () => _loadAllStores(),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('Try Again'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final hasSearch = widget.searchQuery.trim().isNotEmpty && _stores.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.all(AppDimensions.spacing2xl),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.storefront_outlined,
+            size: 48,
+            color: AppColors.textTertiary,
+          ),
+          const SizedBox(height: AppDimensions.spacingSm),
+          Text(
+            hasSearch
+                ? 'No Matching Supermarkets'
+                : _nearbyMode
+                ? 'No Nearby Stores Within ${_selectedRadiusKm.toInt()} km'
+                : 'No Active Stores Found',
+            style: AppTextStyles.titleMedium,
+          ),
+          const SizedBox(height: AppDimensions.spacingXs),
+          Text(
+            hasSearch
+                ? 'No supermarkets match "${widget.searchQuery.trim()}".'
+                : _nearbyMode
+                ? 'Try increasing the search radius or view all stores.'
+                : 'There are currently no active supermarkets serving this region.',
+            style: AppTextStyles.bodySmall,
+            textAlign: TextAlign.center,
+          ),
+          if (!hasSearch && _nearbyMode) ...[
+            const SizedBox(height: AppDimensions.spacingMd),
+            OutlinedButton(
+              onPressed: () => _loadAllStores(),
+              child: const Text('Show All Stores'),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

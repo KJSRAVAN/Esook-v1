@@ -572,7 +572,7 @@ class _CustomerOrderHistoryScreenState
                 children: [
                   Expanded(
                     child: Text(
-                      order.storeName ?? 'eSOuQ Supermarket',
+                      order.storeName ?? 'ESOUQ Supermarket',
                       style: AppTextStyles.bodySmall.copyWith(
                         color: AppColors.textSecondary,
                         fontWeight: FontWeight.w500,

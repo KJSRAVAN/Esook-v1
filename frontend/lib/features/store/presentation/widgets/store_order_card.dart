@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/currency_formatter.dart';
 import '../../../customer/domain/models/order_model.dart';
 
 /// Card widget displaying store order item summary for operations roster.
@@ -213,7 +214,7 @@ class StoreOrderCard extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${order.total.toStringAsFixed(2)} AED',
+                    CurrencyFormatter.format(order.total),
                     style: AppTextStyles.titleMedium.copyWith(
                       fontWeight: FontWeight.w700,
                       color: AppColors.primary,

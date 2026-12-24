@@ -486,7 +486,7 @@ void main() {
         );
 
         expect(find.text('Points Discount (1500 pts)'), findsOneWidget);
-        expect(find.text('-15.00 AED'), findsOneWidget);
+        expect(find.text('-15.00 SAR'), findsOneWidget);
       },
     );
   });

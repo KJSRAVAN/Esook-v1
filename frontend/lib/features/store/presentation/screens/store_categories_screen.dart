@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/currency_formatter.dart';
 import '../../../customer/domain/models/product_model.dart';
 import '../../domain/models/store_category_model.dart';
 import '../../domain/repositories/store_categories_repository.dart';
@@ -522,7 +523,7 @@ class _StoreCategoryDetailScreenState extends State<StoreCategoryDetailScreen> {
                 children: [
                   if (p.hasOffer) ...[
                     Text(
-                      'AED ${p.offerPrice!.toStringAsFixed(2)}',
+                      CurrencyFormatter.format(p.offerPrice!),
                       style: const TextStyle(
                         color: AppColors.primary,
                         fontWeight: FontWeight.w700,
@@ -530,7 +531,7 @@ class _StoreCategoryDetailScreenState extends State<StoreCategoryDetailScreen> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      'AED ${p.price.toStringAsFixed(2)}',
+                      CurrencyFormatter.format(p.price),
                       style: const TextStyle(
                         decoration: TextDecoration.lineThrough,
                         color: AppColors.textTertiary,
@@ -539,7 +540,7 @@ class _StoreCategoryDetailScreenState extends State<StoreCategoryDetailScreen> {
                     ),
                   ] else ...[
                     Text(
-                      'AED ${p.price.toStringAsFixed(2)}',
+                      CurrencyFormatter.format(p.price),
                       style: const TextStyle(
                         color: AppColors.textPrimary,
                         fontWeight: FontWeight.w600,

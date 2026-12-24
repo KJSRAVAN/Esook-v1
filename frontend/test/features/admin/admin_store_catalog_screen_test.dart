@@ -312,9 +312,9 @@ void main() {
       expect(find.text('Store Catalog Oversight'), findsOneWidget);
       expect(find.byKey(const Key('admin_catalog_store_dropdown')), findsOneWidget);
       expect(find.text('Fresh Red Apple'), findsOneWidget);
-      expect(find.text('4.50 AED'), findsOneWidget);
+      expect(find.text('4.50 SAR'), findsOneWidget);
       expect(find.text('Almarai Full Fat Milk 2L'), findsOneWidget);
-      expect(find.text('11.00 AED'), findsOneWidget);
+      expect(find.text('11.00 SAR'), findsOneWidget);
       expect(find.text('Available'), findsNWidgets(2));
     });
 
@@ -336,7 +336,7 @@ void main() {
 
       // Olaya Express products should now be displayed
       expect(find.text('Whole Grain Bread'), findsOneWidget);
-      expect(find.text('5.25 AED'), findsOneWidget);
+      expect(find.text('5.25 SAR'), findsOneWidget);
       expect(find.text('Unavailable'), findsOneWidget);
       expect(find.text('Fresh Red Apple'), findsNothing);
     });
@@ -502,7 +502,7 @@ void main() {
 
       // Catalog should have refreshed and display the new product
       expect(find.text('Imported Organic Kiwi'), findsOneWidget);
-      expect(find.text('15.00 AED'), findsOneWidget);
+      expect(find.text('15.00 SAR'), findsOneWidget);
 
       // Success SnackBar is visible
       expect(find.textContaining('CSV Import complete'), findsOneWidget);

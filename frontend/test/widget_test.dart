@@ -30,12 +30,12 @@ void main() {
         ),
       );
 
-      expect(find.text('eSOuQ'), findsOneWidget);
+      expect(find.text('ESOUQ'), findsOneWidget);
       expect(find.text('Fresh Groceries Delivered'), findsOneWidget);
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Welcome to eSOuQ'), findsOneWidget);
+      expect(find.text('Welcome to ESOUQ'), findsOneWidget);
       expect(
         find.text('Enter your details to sign in or get started'),
         findsOneWidget,

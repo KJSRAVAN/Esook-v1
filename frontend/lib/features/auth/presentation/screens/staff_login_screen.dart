@@ -5,6 +5,7 @@ import '../../../../core/routing/app_routes.dart';
 import '../../../../core/routing/role_routing.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
+import '../../../../core/widgets/esouq_logo.dart';
 import '../../../../core/utils/auth_phone_helper.dart';
 import '../../domain/models/auth_response_model.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -128,19 +129,14 @@ class _StaffLoginScreenState extends State<StaffLoginScreen> {
       showBackButton: true,
       onBackPressed: () =>
           Navigator.of(context).pushReplacementNamed(AppRoutes.login),
-      headerBadge: Container(
-        width: 64,
-        height: 64,
-        decoration: BoxDecoration(
-          color: const Color(0xFFEFF6FF), // Blue-50
-          borderRadius: BorderRadius.circular(AppDimensions.radiusLg),
-          border: Border.all(color: const Color(0xFFBFDBFE)), // Blue-200
-        ),
-        child: const Icon(
-          Icons.storefront_rounded,
-          color: Color(0xFF2563EB), // Blue-600
-          size: 34,
-        ),
+      headerBadge: const EsouqLogo(
+        key: Key('staff_login_esouq_logo'),
+        size: 64,
+        borderRadius: AppDimensions.radiusLg,
+        backgroundColor: Color(0xFFEFF6FF),
+        borderColor: Color(0xFFBFDBFE),
+        iconColor: Color(0xFF2563EB),
+        fallbackIcon: Icons.storefront_rounded,
       ),
       title: 'Store Operations',
       subtitle: 'Staff & Store Manager sign-in for orders, stock & inventory',
@@ -188,7 +184,7 @@ class _StaffLoginScreenState extends State<StaffLoginScreen> {
                 key: const Key('staff_email_field'),
                 controller: _emailController,
                 label: 'Staff Email',
-                hintText: 'staff@esook.store',
+                hintText: 'store@esouqstore.com',
                 prefixIcon: Icons.email_outlined,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,

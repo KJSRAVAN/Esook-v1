@@ -6,6 +6,7 @@ import '../../../../core/routing/role_routing.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/widgets/esouq_logo.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../widgets/auth_scope.dart';
 
@@ -81,33 +82,23 @@ class _SessionBootstrapScreenState extends State<SessionBootstrapScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 // Brand Logo Badge
-                Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryLight,
-                    borderRadius: BorderRadius.circular(AppDimensions.radiusLg),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x1400A86B),
-                        blurRadius: 24,
-                        offset: Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: const Center(
-                    child: Icon(
-                      Icons.shopping_bag_rounded,
-                      color: AppColors.primary,
-                      size: 44,
+                const EsouqLogo(
+                  key: Key('splash_esouq_logo'),
+                  size: 80,
+                  borderRadius: AppDimensions.radiusLg,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Color(0x1400A86B),
+                      blurRadius: 24,
+                      offset: Offset(0, 8),
                     ),
-                  ),
+                  ],
                 ),
                 const SizedBox(height: AppDimensions.spacingLg),
 
                 // Brand Name
                 Text(
-                  'eSOuQ',
+                  'ESOUQ',
                   style: AppTextStyles.displayMedium.copyWith(
                     fontWeight: FontWeight.w800,
                     color: AppColors.primaryDark,

@@ -108,7 +108,7 @@ class _CustomerSignupScreenState extends State<CustomerSignupScreen> {
   Widget build(BuildContext context) {
     return AuthScaffold(
       title: 'Create Account',
-      subtitle: 'Join eSOuQ for fast delivery of fresh essentials',
+      subtitle: 'Join ESOUQ for fast delivery of fresh essentials',
       showBackButton: true,
       onBackPressed: () => Navigator.of(context).maybePop(),
       bottomNavigation: _buildBottomSignInLink(context),
@@ -229,7 +229,7 @@ class _CustomerSignupScreenState extends State<CustomerSignupScreen> {
             key: const Key('signup_email_field'),
             controller: _emailController,
             label: 'Email Address',
-            hintText: 'ahmed@example.com',
+            hintText: 'customer@esouqstore.com',
             prefixIcon: Icons.email_outlined,
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,

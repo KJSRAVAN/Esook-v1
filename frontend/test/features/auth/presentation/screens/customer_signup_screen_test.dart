@@ -48,7 +48,7 @@ void main() {
 
         expect(find.text('Create Account'), findsNWidgets(2));
         expect(
-          find.text('Join eSOuQ for fast delivery of fresh essentials'),
+          find.text('Join ESOUQ for fast delivery of fresh essentials'),
           findsOneWidget,
         );
         expect(find.byKey(const Key('signup_name_field')), findsOneWidget);

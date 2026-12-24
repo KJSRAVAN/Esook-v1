@@ -6,6 +6,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/widgets/esouq_logo.dart';
 import '../../../banners/domain/repositories/banner_repository.dart';
 import '../../../banners/presentation/widgets/banner_carousel.dart';
 import '../../application/points_notifier.dart';
@@ -25,7 +27,10 @@ import '../widgets/store_selection_view.dart';
 import 'customer_order_history_screen.dart';
 import 'wishlist_screen.dart';
 
-/// Customer Market Screen displaying active store catalog, search, and category filtering.
+/// Customer Market Screen displaying the cleaned-up customer home (supermarket
+/// discovery + global banners) and, once selected, the coordinated Sliver-based
+/// store shopping experience with search, banners, categories, Top Deals, and
+/// responsive product grid.
 class CustomerMarketScreen extends StatefulWidget {
   final ProductRepository? productRepository;
   final StoreRepository? storeRepository;
@@ -58,12 +63,16 @@ class CustomerMarketScreen extends StatefulWidget {
 
 class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
   final _searchController = TextEditingController();
+  final _homeStoreSearchController = TextEditingController();
+  final ValueNotifier<int> _homeNearbyTrigger = ValueNotifier<int>(0);
 
   bool _isLoading = false;
   String? _errorMessage;
   List<ProductModel> _allProducts = [];
   String _selectedCategory = 'All';
+  bool _offersOnly = false;
   String _searchQuery = '';
+  String _homeStoreSearchQuery = '';
   String? _lastLoadedStoreId;
 
   ProductRepository get _productRepo =>
@@ -86,6 +95,7 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
   void initState() {
     super.initState();
     _searchController.addListener(_onSearchChanged);
+    _homeStoreSearchController.addListener(_onHomeStoreSearchChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _storeNotifier.addListener(_onSelectedStoreChanged);
       _checkAndLoadCatalog();
@@ -96,8 +106,20 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
   void dispose() {
     _storeNotifier.removeListener(_onSelectedStoreChanged);
     _searchController.removeListener(_onSearchChanged);
+    _homeStoreSearchController.removeListener(_onHomeStoreSearchChanged);
     _searchController.dispose();
+    _homeStoreSearchController.dispose();
+    _homeNearbyTrigger.dispose();
     super.dispose();
+  }
+
+  void _onHomeStoreSearchChanged() {
+    final query = _homeStoreSearchController.text.trim();
+    if (query != _homeStoreSearchQuery) {
+      setState(() {
+        _homeStoreSearchQuery = query;
+      });
+    }
   }
 
   void _onSearchChanged() {
@@ -112,11 +134,16 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
   void _onSelectedStoreChanged() {
     final store = _storeNotifier.value;
     if (store != null && store.id != _lastLoadedStoreId) {
+      _selectedCategory = 'All';
+      _offersOnly = false;
+      _searchController.clear();
       _loadCatalog(store.id);
     } else if (store == null) {
       setState(() {
         _allProducts = [];
         _lastLoadedStoreId = null;
+        _selectedCategory = 'All';
+        _offersOnly = false;
       });
     }
   }
@@ -165,9 +192,16 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
     return categories.toList();
   }
 
+  List<ProductModel> _getTopDealProducts() {
+    return _allProducts.where((p) => p.hasOffer).toList();
+  }
+
   List<ProductModel> _getFilteredProducts() {
     return _allProducts.where((product) {
-      // 1. Category filter
+      if (_offersOnly && !product.hasOffer) {
+        return false;
+      }
+
       if (_selectedCategory != 'All') {
         if (product.category == null ||
             product.category!.toLowerCase() !=
@@ -176,7 +210,6 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
         }
       }
 
-      // 2. Search query filter
       if (_searchQuery.isNotEmpty) {
         final query = _searchQuery.toLowerCase();
         final nameMatch = product.name.toLowerCase().contains(query);
@@ -200,7 +233,7 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.surfaceBgColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(AppDimensions.radiusLg),
@@ -255,256 +288,191 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<StoreModel?>(
-      valueListenable: _storeNotifier,
-      builder: (context, currentStore, _) {
-        if (currentStore == null) {
-          return Scaffold(
-            backgroundColor: context.scaffoldBgColor,
-            appBar: AppBar(
-              title: const Text('Market'),
-              actions: [
-                CustomerPointsBadge(
-                  pointsNotifier: widget.pointsNotifier,
-                  currency: widget.currency,
-                ),
-                PopupMenuButton<String>(
-                  key: const Key('customer_market_overflow_menu'),
-                  icon: const Icon(Icons.more_vert_rounded),
-                  tooltip: 'More options',
-                  onSelected: (val) {
-                    if (val == 'wishlist') {
-                      _openWishlist();
-                    } else if (val == 'order_history') {
-                      _openOrderHistory();
-                    }
-                  },
-                  itemBuilder: (ctx) => [
-                    PopupMenuItem<String>(
-                      key: const Key('menu_wishlist'),
-                      value: 'wishlist',
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.favorite_outline_rounded,
-                            size: 20,
-                            color: AppColors.error,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Wishlist',
-                            style: TextStyle(color: ctx.textPrimaryColor),
-                          ),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem<String>(
-                      key: const Key('menu_order_history'),
-                      value: 'order_history',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.receipt_long_outlined,
-                            size: 20,
-                            color: ctx.textPrimaryColor,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Order History',
-                            style: TextStyle(color: ctx.textPrimaryColor),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            body: SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  BannerCarousel(
-                    key: const Key('customer_home_global_banners'),
-                    storeId: null,
-                    bannerRepository: widget.bannerRepository,
-                    height: 118,
-                  ),
-                  Expanded(
-                    child: StoreSelectionView(
-                      storeRepository: _storeRepo,
-                      currentSelectedStore: null,
-                      onStoreSelected: (store) {
-                        _storeNotifier.value = store;
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
+  Widget _buildOverflowMenu({Color? iconColor}) {
+    return PopupMenuButton<String>(
+      key: const Key('customer_market_overflow_menu'),
+      icon: Icon(Icons.more_vert_rounded, color: iconColor),
+      tooltip: 'More options',
+      onSelected: (val) {
+        if (val == 'wishlist') {
+          _openWishlist();
+        } else if (val == 'order_history') {
+          _openOrderHistory();
         }
-
-        final categories = _extractCategories();
-        final filteredProducts = _getFilteredProducts();
-
-        return Scaffold(
-          backgroundColor: context.scaffoldBgColor,
-          appBar: AppBar(
-            titleSpacing: AppDimensions.spacingMd,
-            title: InkWell(
-              key: const Key('market_store_switcher_button'),
-              onTap: _openStoreSelector,
-              borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 4.0,
-                  horizontal: 2.0,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    StoreIconAvatar(
-                      iconUrl: currentStore.iconUrl,
-                      cacheVersion: currentStore.updatedAt?.millisecondsSinceEpoch
-                          .toString(),
-                      size: 30,
-                    ),
-                    const SizedBox(width: AppDimensions.spacingSm),
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  currentStore.name,
-                                  style: AppTextStyles.titleMedium.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 15,
-                                    color: context.textPrimaryColor,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                size: 18,
-                                color: context.primaryAccentTextColor,
-                              ),
-                            ],
-                          ),
-                          Text(
-                            currentStore.area,
-                            style: AppTextStyles.bodySmall.copyWith(
-                              color: context.textSecondaryColor,
-                              fontSize: 11,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+      },
+      itemBuilder: (ctx) => [
+        PopupMenuItem<String>(
+          key: const Key('menu_wishlist'),
+          value: 'wishlist',
+          child: Row(
+            children: [
+              const Icon(
+                Icons.favorite_outline_rounded,
+                size: 20,
+                color: AppColors.error,
               ),
-            ),
-            actions: [
-              CustomerPointsBadge(
-                pointsNotifier: widget.pointsNotifier,
-                currency: widget.currency,
+              const SizedBox(width: 8),
+              Text('Wishlist', style: TextStyle(color: ctx.textPrimaryColor)),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          key: const Key('menu_order_history'),
+          value: 'order_history',
+          child: Row(
+            children: [
+              Icon(
+                Icons.receipt_long_outlined,
+                size: 20,
+                color: ctx.textPrimaryColor,
               ),
-              PopupMenuButton<String>(
-                key: const Key('customer_market_overflow_menu'),
-                icon: const Icon(Icons.more_vert_rounded),
-                tooltip: 'More options',
-                onSelected: (val) {
-                  if (val == 'wishlist') {
-                    _openWishlist();
-                  } else if (val == 'order_history') {
-                    _openOrderHistory();
-                  }
-                },
-                itemBuilder: (ctx) => [
-                  PopupMenuItem<String>(
-                    key: const Key('menu_wishlist'),
-                    value: 'wishlist',
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.favorite_outline_rounded,
-                          size: 20,
-                          color: AppColors.error,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Wishlist',
-                          style: TextStyle(color: ctx.textPrimaryColor),
-                        ),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem<String>(
-                    key: const Key('menu_order_history'),
-                    value: 'order_history',
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.receipt_long_outlined,
-                          size: 20,
-                          color: ctx.textPrimaryColor,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Order History',
-                          style: TextStyle(color: ctx.textPrimaryColor),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              const SizedBox(width: 8),
+              Text(
+                'Order History',
+                style: TextStyle(color: ctx.textPrimaryColor),
               ),
             ],
           ),
-          body: SafeArea(
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWishlistIconButton({
+    required Key buttonKey,
+    Color? iconColor,
+  }) {
+    final notifier = _wishlistNotifier;
+    if (notifier == null) {
+      return IconButton(
+        key: buttonKey,
+        onPressed: _openWishlist,
+        tooltip: 'Wishlist',
+        icon: Icon(Icons.favorite_outline_rounded, color: iconColor),
+      );
+    }
+
+    return ListenableBuilder(
+      listenable: notifier,
+      builder: (context, _) {
+        final count = notifier.count;
+        return IconButton(
+          key: buttonKey,
+          onPressed: _openWishlist,
+          tooltip: 'Wishlist',
+          icon: Badge(
+            isLabelVisible: count > 0,
+            label: Text(count > 99 ? '99+' : '$count'),
+            backgroundColor: AppColors.error,
+            child: Icon(
+              count > 0
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_outline_rounded,
+              color: count > 0 ? AppColors.error : iconColor,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Compact emerald header + global banners scrolled cleanly with the home store list.
+  Widget _buildCustomerHomeHeader(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final headerBg = isDark ? const Color(0xFF065F46) : AppColors.primary;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            color: headerBg,
+            borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(20),
+            ),
+          ),
+          padding: const EdgeInsets.fromLTRB(
+            AppDimensions.spacingMd,
+            AppDimensions.spacingSm,
+            AppDimensions.spacingSm,
+            AppDimensions.spacingMd,
+          ),
+          child: SafeArea(
+            bottom: false,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Search Input Field
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppDimensions.spacingMd,
-                    AppDimensions.spacingSm,
-                    AppDimensions.spacingMd,
-                    AppDimensions.spacingSm,
+                Row(
+                  children: [
+                    const EsouqLogo(
+                      key: Key('customer_home_logo'),
+                      size: 34,
+                      borderRadius: AppDimensions.radiusSm,
+                      lightOnDark: true,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        AppConstants.appName,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                    ),
+                    CustomerPointsBadge(
+                      pointsNotifier: widget.pointsNotifier,
+                      currency: widget.currency,
+                    ),
+                    _buildWishlistIconButton(
+                      buttonKey: const Key('home_wishlist_button'),
+                      iconColor: Colors.white,
+                    ),
+                    _buildOverflowMenu(iconColor: Colors.white),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  decoration: BoxDecoration(
+                    color: context.surfaceBgColor,
+                    borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
                   ),
                   child: TextField(
-                    key: const Key('market_search_text_field'),
-                    controller: _searchController,
+                    key: const Key('home_store_search_field'),
+                    controller: _homeStoreSearchController,
+                    style: TextStyle(
+                      color: context.textPrimaryColor,
+                      fontSize: 13.5,
+                    ),
                     decoration: InputDecoration(
-                      hintText: 'Search products in ${currentStore.name}...',
+                      hintText: 'Search supermarkets by name or area...',
                       hintStyle: AppTextStyles.bodyMedium.copyWith(
-                        color: AppColors.textTertiary,
+                        color: context.textTertiaryColor,
                         fontSize: 13,
                       ),
-                      prefixIcon: const Icon(
+                      filled: true,
+                      fillColor: context.surfaceBgColor,
+                      prefixIcon: Icon(
                         Icons.search_rounded,
-                        color: AppColors.textTertiary,
+                        color: context.textTertiaryColor,
                         size: 20,
                       ),
-                      suffixIcon: _searchQuery.isNotEmpty
+                      suffixIcon: _homeStoreSearchQuery.isNotEmpty
                           ? IconButton(
+                              key: const Key('home_store_search_clear'),
                               icon: const Icon(Icons.clear_rounded, size: 18),
-                              onPressed: () => _searchController.clear(),
+                              onPressed: () =>
+                                  _homeStoreSearchController.clear(),
+                              tooltip: 'Clear',
                             )
                           : null,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: AppDimensions.spacingMd,
                         vertical: AppDimensions.spacingSm,
@@ -513,33 +481,481 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                     ),
                   ),
                 ),
-
-                // Per-Store Active Banners (never mixed with Global Banners)
-                BannerCarousel(
-                  key: Key('store_banners_${currentStore.id}'),
-                  storeId: currentStore.id,
-                  bannerRepository: widget.bannerRepository,
-                  height: 120,
+                const SizedBox(height: 8),
+                InkWell(
+                  key: const Key('home_location_trigger'),
+                  onTap: () => _homeNearbyTrigger.value++,
+                  borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.location_on_outlined,
+                          size: 15,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            'Tap to detect nearby supermarkets',
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: Colors.white.withValues(alpha: 0.94),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const Icon(
+                          Icons.my_location_rounded,
+                          size: 14,
+                          color: Colors.white70,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
+              ],
+            ),
+          ),
+        ),
+        BannerCarousel(
+          key: const Key('customer_home_global_banners'),
+          storeId: null,
+          bannerRepository: widget.bannerRepository,
+          height: 134,
+          padding: const EdgeInsets.fromLTRB(
+            AppDimensions.spacingMd,
+            AppDimensions.spacingSm,
+            AppDimensions.spacingMd,
+            2,
+          ),
+        ),
+      ],
+    );
+  }
 
-                // Categories Bar
-                if (!_isLoading &&
-                    _errorMessage == null &&
-                    _allProducts.isNotEmpty) ...[
-                  CategoryFilterBar(
-                    categories: categories,
-                    selectedCategory: _selectedCategory,
-                    onCategorySelected: (cat) {
-                      setState(() => _selectedCategory = cat);
+  /// Store header + search block placed as an unpinned Sliver at the top of the store page.
+  Widget _buildStoreHeaderAndSearch(
+    BuildContext context,
+    StoreModel currentStore,
+  ) {
+    final isOpen = currentStore.isActive;
+
+    return Container(
+      key: const Key('market_store_header'),
+      color: context.surfaceBgColor,
+      padding: const EdgeInsets.fromLTRB(
+        AppDimensions.spacingMd,
+        AppDimensions.spacingSm,
+        AppDimensions.spacingSm,
+        AppDimensions.spacingSm,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  key: const Key('market_store_switcher_button'),
+                  onTap: _openStoreSelector,
+                  borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 4.0,
+                      horizontal: 2.0,
+                    ),
+                    child: Row(
+                      children: [
+                        StoreIconAvatar(
+                          iconUrl: currentStore.iconUrl,
+                          cacheVersion: currentStore
+                              .updatedAt
+                              ?.millisecondsSinceEpoch
+                              .toString(),
+                          size: 42,
+                          isActive: currentStore.isActive,
+                        ),
+                        const SizedBox(width: AppDimensions.spacingSm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      currentStore.name,
+                                      style: AppTextStyles.titleMedium.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15.5,
+                                        color: context.textPrimaryColor,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    size: 18,
+                                    color: context.primaryAccentTextColor,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  if (currentStore.area.isNotEmpty)
+                                    Text(
+                                      currentStore.area,
+                                      style: AppTextStyles.bodySmall.copyWith(
+                                        color: context.textSecondaryColor,
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
+                                  Container(
+                                    key: const Key('market_store_status_badge'),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isOpen
+                                          ? const Color(0xFFD1FAE5)
+                                          : context.scaffoldBgColor,
+                                      borderRadius: BorderRadius.circular(
+                                        AppDimensions.radiusFull,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      isOpen ? 'Open' : 'Closed',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: isOpen
+                                            ? const Color(0xFF047857)
+                                            : context.textTertiaryColor,
+                                      ),
+                                    ),
+                                  ),
+                                  if (currentStore.distanceKm != null)
+                                    Container(
+                                      key: const Key(
+                                        'market_store_distance_badge',
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 1.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: context.primarySoftBgColor,
+                                        borderRadius: BorderRadius.circular(
+                                          AppDimensions.radiusFull,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        '${currentStore.distanceKm!.toStringAsFixed(1)} km',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: context.primaryAccentTextColor,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              CustomerPointsBadge(
+                pointsNotifier: widget.pointsNotifier,
+                currency: widget.currency,
+              ),
+              _buildWishlistIconButton(
+                buttonKey: const Key('market_header_wishlist_button'),
+                iconColor: context.textPrimaryColor,
+              ),
+              _buildOverflowMenu(iconColor: context.textPrimaryColor),
+            ],
+          ),
+          const SizedBox(height: AppDimensions.spacingSm),
+          Padding(
+            padding: const EdgeInsets.only(right: AppDimensions.spacingSm),
+            child: TextField(
+              key: const Key('market_search_text_field'),
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: 'Search products in ${currentStore.name}...',
+                hintStyle: AppTextStyles.bodyMedium.copyWith(
+                  color: context.textTertiaryColor,
+                  fontSize: 13,
+                ),
+                filled: true,
+                fillColor: context.scaffoldBgColor,
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  color: context.textTertiaryColor,
+                  size: 20,
+                ),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        key: const Key('market_search_clear_button'),
+                        icon: const Icon(Icons.clear_rounded, size: 18),
+                        onPressed: () => _searchController.clear(),
+                        tooltip: 'Clear search',
+                      )
+                    : null,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+                  borderSide: BorderSide(color: context.borderSubtleColor),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+                  borderSide: BorderSide(color: context.borderSubtleColor),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+                  borderSide: const BorderSide(
+                    color: AppColors.primary,
+                    width: 1.5,
+                  ),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppDimensions.spacingMd,
+                  vertical: AppDimensions.spacingSm,
+                ),
+                isDense: true,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTopDealsSection(List<ProductModel> topDeals) {
+    return Container(
+      key: const Key('market_top_deals_section'),
+      margin: const EdgeInsets.only(top: AppDimensions.spacingSm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppDimensions.spacingMd,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Top Deals for You',
+                    style: AppTextStyles.titleMedium.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: context.textPrimaryColor,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton(
+                  key: const Key('top_deals_view_all_button'),
+                  onPressed: () {
+                    setState(() {
+                      _offersOnly = !_offersOnly;
+                      if (_offersOnly) {
+                        _selectedCategory = 'All';
+                      }
+                    });
+                  },
+                  style: TextButton.styleFrom(
+                    foregroundColor: context.primaryAccentTextColor,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _offersOnly ? 'Show All' : 'View All',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(width: 2),
+                      const Icon(Icons.chevron_right_rounded, size: 18),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: 222,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppDimensions.spacingMd,
+              ),
+              itemCount: topDeals.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (context, index) {
+                final product = topDeals[index];
+                return SizedBox(
+                  width: 158,
+                  child: ProductCard(
+                    key: Key('top_deal_card_${product.id}'),
+                    keyPrefix: 'top_deal_',
+                    product: product,
+                    currency: widget.currency,
+                    cartNotifier: _cartNotifier,
+                    wishlistNotifier: _wishlistNotifier,
+                    onTap: () {
+                      ProductDetailSheet.show(
+                        context,
+                        product: product,
+                        cartNotifier: _cartNotifier,
+                        wishlistNotifier: _wishlistNotifier,
+                        currency: widget.currency,
+                      );
                     },
                   ),
-                  const SizedBox(height: AppDimensions.spacingSm),
-                ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-                // Catalog Body
-                Expanded(
-                  child: _buildCatalogContent(currentStore, filteredProducts),
+  Widget _buildCatalogSectionHeader(int count) {
+    final title = _offersOnly
+        ? 'Top Deals'
+        : _selectedCategory == 'All'
+            ? 'All Products'
+            : _selectedCategory;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDimensions.spacingMd,
+        AppDimensions.spacingMd,
+        AppDimensions.spacingMd,
+        AppDimensions.spacingXs,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: AppTextStyles.titleMedium.copyWith(
+                fontWeight: FontWeight.w800,
+                color: context.textPrimaryColor,
+              ),
+            ),
+          ),
+          if (_offersOnly)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ActionChip(
+                label: const Text('All Items'),
+                onPressed: () => setState(() => _offersOnly = false),
+              ),
+            ),
+          Text(
+            '$count ${count == 1 ? 'item' : 'items'}',
+            style: AppTextStyles.bodySmall.copyWith(
+              color: context.textSecondaryColor,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<StoreModel?>(
+      valueListenable: _storeNotifier,
+      builder: (context, currentStore, _) {
+        if (currentStore == null) {
+          return Scaffold(
+            backgroundColor: context.scaffoldBgColor,
+            body: StoreSelectionView(
+              customScrollViewKey: const Key('customer_home_scroll_view'),
+              topHeader: _buildCustomerHomeHeader(context),
+              searchQuery: _homeStoreSearchQuery,
+              nearbyTrigger: _homeNearbyTrigger,
+              storeRepository: _storeRepo,
+              currentSelectedStore: null,
+              onStoreSelected: (store) {
+                _storeNotifier.value = store;
+              },
+            ),
+          );
+        }
+
+        final categories = _extractCategories();
+        final topDeals = _getTopDealProducts();
+        final filteredProducts = _getFilteredProducts();
+        final showCatalogChrome =
+            !_isLoading && _errorMessage == null && _allProducts.isNotEmpty;
+
+        return Scaffold(
+          backgroundColor: context.scaffoldBgColor,
+          body: SafeArea(
+            child: CustomScrollView(
+              key: const Key('market_custom_scroll_view'),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: _buildStoreHeaderAndSearch(context, currentStore),
                 ),
+                SliverToBoxAdapter(
+                  child: BannerCarousel(
+                    key: Key('store_banners_${currentStore.id}'),
+                    storeId: currentStore.id,
+                    bannerRepository: widget.bannerRepository,
+                    height: 124,
+                  ),
+                ),
+                if (showCatalogChrome)
+                  SliverToBoxAdapter(
+                    child: CategoryFilterBar(
+                      categories: categories,
+                      selectedCategory: _selectedCategory,
+                      onCategorySelected: (cat) {
+                        setState(() {
+                          _selectedCategory = cat;
+                          _offersOnly = false;
+                        });
+                      },
+                    ),
+                  ),
+                if (showCatalogChrome &&
+                    topDeals.isNotEmpty &&
+                    _selectedCategory == 'All' &&
+                    _searchQuery.isEmpty &&
+                    !_offersOnly)
+                  SliverToBoxAdapter(child: _buildTopDealsSection(topDeals)),
+                if (showCatalogChrome)
+                  SliverToBoxAdapter(
+                    child: _buildCatalogSectionHeader(filteredProducts.length),
+                  ),
+                ..._buildCatalogSlivers(currentStore, filteredProducts),
               ],
             ),
           ),
@@ -547,6 +963,215 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
         );
       },
     );
+  }
+
+  List<Widget> _buildCatalogSlivers(
+    StoreModel store,
+    List<ProductModel> products,
+  ) {
+    if (_isLoading) {
+      return const [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+                ),
+                SizedBox(height: AppDimensions.spacingMd),
+                Text(
+                  'Loading products...',
+                  style: TextStyle(color: AppColors.textTertiary, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ];
+    }
+
+    if (_errorMessage != null) {
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppDimensions.spacingLg),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    size: 48,
+                    color: AppColors.error,
+                  ),
+                  const SizedBox(height: AppDimensions.spacingSm),
+                  Text(
+                    'Could Not Load Products',
+                    style: AppTextStyles.titleMedium,
+                  ),
+                  const SizedBox(height: AppDimensions.spacingXs),
+                  Text(
+                    _errorMessage!,
+                    style: AppTextStyles.bodySmall,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppDimensions.spacingMd),
+                  ElevatedButton.icon(
+                    key: const Key('market_retry_button'),
+                    onPressed: () => _loadCatalog(store.id),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Try Again'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ];
+    }
+
+    if (_allProducts.isEmpty) {
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppDimensions.spacingXl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.inventory_2_outlined,
+                    size: 52,
+                    color: AppColors.textTertiary,
+                  ),
+                  const SizedBox(height: AppDimensions.spacingSm),
+                  Text(
+                    'No Products in this Store',
+                    style: AppTextStyles.titleMedium,
+                  ),
+                  const SizedBox(height: AppDimensions.spacingXs),
+                  Text(
+                    'This supermarket has not added catalog items yet. Try selecting another store.',
+                    style: AppTextStyles.bodySmall,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppDimensions.spacingMd),
+                  OutlinedButton.icon(
+                    onPressed: _openStoreSelector,
+                    icon: const Icon(Icons.storefront_rounded, size: 18),
+                    label: const Text('Change Supermarket'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ];
+    }
+
+    if (products.isEmpty) {
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppDimensions.spacingXl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.search_off_rounded,
+                    size: 48,
+                    color: AppColors.textTertiary,
+                  ),
+                  const SizedBox(height: AppDimensions.spacingSm),
+                  Text('No Matching Products', style: AppTextStyles.titleMedium),
+                  const SizedBox(height: AppDimensions.spacingXs),
+                  Text(
+                    'No items found matching "$_searchQuery" in $_selectedCategory.',
+                    style: AppTextStyles.bodySmall,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppDimensions.spacingMd),
+                  TextButton(
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() {
+                        _selectedCategory = 'All';
+                        _offersOnly = false;
+                      });
+                    },
+                    child: const Text('Clear Filters'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ];
+    }
+
+    return [
+      SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.crossAxisExtent;
+          final crossAxisCount = width >= 900
+              ? 4
+              : width >= 600
+                  ? 3
+                  : 2;
+          final cardHeight = crossAxisCount == 4
+              ? 232.0
+              : crossAxisCount == 3
+                  ? 236.0
+                  : 242.0;
+
+          return SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppDimensions.spacingMd,
+              AppDimensions.spacingXs,
+              AppDimensions.spacingMd,
+              AppDimensions.spacingLg,
+            ),
+            sliver: SliverGrid(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: crossAxisCount,
+                mainAxisExtent: cardHeight,
+                crossAxisSpacing: 12.0,
+                mainAxisSpacing: 12.0,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final product = products[index];
+                  return ProductCard(
+                    key: Key('product_card_${product.id}'),
+                    product: product,
+                    currency: widget.currency,
+                    cartNotifier: _cartNotifier,
+                    wishlistNotifier: _wishlistNotifier,
+                    onTap: () {
+                      ProductDetailSheet.show(
+                        context,
+                        product: product,
+                        cartNotifier: _cartNotifier,
+                        wishlistNotifier: _wishlistNotifier,
+                        currency: widget.currency,
+                      );
+                    },
+                  );
+                },
+                childCount: products.length,
+              ),
+            ),
+          );
+        },
+      ),
+    ];
   }
 
   Widget? _buildPersistentCartBar() {
@@ -610,7 +1235,10 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                         ),
                       ),
                       Text(
-                        '${subtotal.toStringAsFixed(2)} ${widget.currency}',
+                        CurrencyFormatter.format(
+                          subtotal,
+                          currency: widget.currency,
+                        ),
                         style: AppTextStyles.titleMedium.copyWith(
                           fontWeight: FontWeight.w800,
                           color: context.primaryAccentTextColor,
@@ -659,173 +1287,6 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
               ],
             ),
           ),
-        );
-      },
-    );
-  }
-
-  Widget _buildCatalogContent(StoreModel store, List<ProductModel> products) {
-    if (_isLoading) {
-      return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(
-              strokeWidth: 2.5,
-              valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
-            ),
-            SizedBox(height: AppDimensions.spacingMd),
-            Text(
-              'Loading products...',
-              style: TextStyle(color: AppColors.textTertiary, fontSize: 13),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (_errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppDimensions.spacingLg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.error_outline_rounded,
-                size: 48,
-                color: AppColors.error,
-              ),
-              const SizedBox(height: AppDimensions.spacingSm),
-              Text('Could Not Load Products', style: AppTextStyles.titleMedium),
-              const SizedBox(height: AppDimensions.spacingXs),
-              Text(
-                _errorMessage!,
-                style: AppTextStyles.bodySmall,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppDimensions.spacingMd),
-              ElevatedButton.icon(
-                key: const Key('market_retry_button'),
-                onPressed: () => _loadCatalog(store.id),
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('Try Again'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (_allProducts.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppDimensions.spacingXl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.inventory_2_outlined,
-                size: 52,
-                color: AppColors.textTertiary,
-              ),
-              const SizedBox(height: AppDimensions.spacingSm),
-              Text(
-                'No Products in this Store',
-                style: AppTextStyles.titleMedium,
-              ),
-              const SizedBox(height: AppDimensions.spacingXs),
-              Text(
-                'This supermarket has not added catalog items yet. Try selecting another store.',
-                style: AppTextStyles.bodySmall,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppDimensions.spacingMd),
-              OutlinedButton.icon(
-                onPressed: _openStoreSelector,
-                icon: const Icon(Icons.storefront_rounded, size: 18),
-                label: const Text('Change Supermarket'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (products.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppDimensions.spacingXl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.search_off_rounded,
-                size: 48,
-                color: AppColors.textTertiary,
-              ),
-              const SizedBox(height: AppDimensions.spacingSm),
-              Text('No Matching Products', style: AppTextStyles.titleMedium),
-              const SizedBox(height: AppDimensions.spacingXs),
-              Text(
-                'No items found matching "$_searchQuery" in $_selectedCategory.',
-                style: AppTextStyles.bodySmall,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppDimensions.spacingMd),
-              TextButton(
-                onPressed: () {
-                  _searchController.clear();
-                  setState(() => _selectedCategory = 'All');
-                },
-                child: const Text('Clear Filters'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final crossAxisCount = width >= 900
-            ? 4
-            : width >= 600
-            ? 3
-            : 2;
-        final cardHeight = crossAxisCount == 4
-            ? 232.0
-            : crossAxisCount == 3
-            ? 236.0
-            : 242.0;
-
-        return GridView.builder(
-          padding: const EdgeInsets.all(AppDimensions.spacingMd),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: crossAxisCount,
-            mainAxisExtent: cardHeight,
-            crossAxisSpacing: 12.0,
-            mainAxisSpacing: 12.0,
-          ),
-          itemCount: products.length,
-          itemBuilder: (context, index) {
-            final product = products[index];
-            return ProductCard(
-              key: Key('product_card_${product.id}'),
-              product: product,
-              cartNotifier: _cartNotifier,
-              wishlistNotifier: _wishlistNotifier,
-              onTap: () {
-                ProductDetailSheet.show(
-                  context,
-                  product: product,
-                  cartNotifier: _cartNotifier,
-                  wishlistNotifier: _wishlistNotifier,
-                );
-              },
-            );
-          },
         );
       },
     );

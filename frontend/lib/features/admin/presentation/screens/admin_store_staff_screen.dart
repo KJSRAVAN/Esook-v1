@@ -947,7 +947,7 @@ class _AddStaffDialogState extends State<_AddStaffDialog> {
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
                     labelText: 'Email Address *',
-                    hintText: 'e.g. tariq@esook.store',
+                    hintText: 'e.g. staff@esouqstore.com',
                     prefixIcon: Icon(Icons.email_outlined),
                   ),
                   validator: (value) {

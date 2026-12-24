@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/currency_formatter.dart';
 import '../../../customer/domain/models/order_model.dart';
 import '../../domain/repositories/store_orders_repository.dart';
 import 'store_scope.dart';
@@ -459,10 +460,10 @@ class _StoreOrderDetailsSheetState extends State<StoreOrderDetailsSheet> {
                               ),
                             ),
                             subtitle: Text(
-                              '${item.quantity} × ${item.unitPrice.toStringAsFixed(2)} AED',
+                              '${item.quantity} × ${CurrencyFormatter.format(item.unitPrice)}',
                             ),
                             trailing: Text(
-                              '${item.subtotal.toStringAsFixed(2)} AED',
+                              CurrencyFormatter.format(item.subtotal),
                               style: AppTextStyles.labelLarge.copyWith(
                                 fontWeight: FontWeight.w700,
                               ),
@@ -481,17 +482,17 @@ class _StoreOrderDetailsSheetState extends State<StoreOrderDetailsSheet> {
                           children: [
                             _buildPriceRow(
                               'Subtotal',
-                              '${_currentOrder.subtotal.toStringAsFixed(2)} AED',
+                              CurrencyFormatter.format(_currentOrder.subtotal),
                             ),
                             if (_currentOrder.deliveryFee > 0)
                               _buildPriceRow(
                                 'Delivery Fee',
-                                '${_currentOrder.deliveryFee.toStringAsFixed(2)} AED',
+                                CurrencyFormatter.format(_currentOrder.deliveryFee),
                               ),
                             if (_currentOrder.discount > 0)
                               _buildPriceRow(
                                 'Discount',
-                                '-${_currentOrder.discount.toStringAsFixed(2)} AED',
+                                CurrencyFormatter.formatDiscount(_currentOrder.discount),
                                 isDiscount: true,
                               ),
                             if (_currentOrder.pointsDiscount > 0)
@@ -499,13 +500,13 @@ class _StoreOrderDetailsSheetState extends State<StoreOrderDetailsSheet> {
                                 _currentOrder.redeemedPoints > 0
                                     ? 'Points Discount (${_currentOrder.redeemedPoints} pts)'
                                     : 'Points Discount',
-                                '-${_currentOrder.pointsDiscount.toStringAsFixed(2)} AED',
+                                CurrencyFormatter.formatDiscount(_currentOrder.pointsDiscount),
                                 isDiscount: true,
                               ),
                             const Divider(height: 16),
                             _buildPriceRow(
                               'Total Amount',
-                              '${_currentOrder.total.toStringAsFixed(2)} AED',
+                              CurrencyFormatter.format(_currentOrder.total),
                               isBold: true,
                               textColor: AppColors.primary,
                             ),

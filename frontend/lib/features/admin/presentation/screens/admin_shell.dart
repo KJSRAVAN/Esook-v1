@@ -6,6 +6,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/routing/app_routes.dart';
 import '../../../../core/storage/flutter_secure_storage_impl.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/esouq_logo.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
 import '../../../auth/presentation/widgets/auth_scope.dart';
 import '../../data/repositories/admin_drivers_repository_impl.dart';
@@ -130,21 +131,17 @@ class _AdminShellState extends State<AdminShell> {
         appBar: AppBar(
           title: Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF7C3AED).withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: const Icon(
-                  Icons.admin_panel_settings_rounded,
-                  color: Color(0xFF7C3AED),
-                  size: 20,
-                ),
+              EsouqLogo(
+                key: const Key('admin_shell_esouq_logo'),
+                size: 28,
+                borderRadius: 4,
+                backgroundColor: const Color(0xFF7C3AED).withValues(alpha: 0.1),
+                iconColor: const Color(0xFF7C3AED),
+                fallbackIcon: Icons.admin_panel_settings_rounded,
               ),
               const SizedBox(width: 8),
               const Text(
-                'eSOuQ Console',
+                'ESOUQ Console',
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
               ),
             ],

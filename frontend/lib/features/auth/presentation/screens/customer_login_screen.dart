@@ -298,7 +298,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
     final isOtpStep = _currentStep == 2;
 
     return AuthScaffold(
-      title: isOtpStep ? 'Verify Phone' : 'Welcome to eSOuQ',
+      title: isOtpStep ? 'Verify Phone' : 'Welcome to ESOUQ',
       subtitle: isOtpStep
           ? 'Enter the 6-digit verification code sent to your phone'
           : 'Enter your details to sign in or get started',
@@ -344,7 +344,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
             key: const Key('customer_email_field'),
             controller: _emailController,
             label: 'Email Address',
-            hintText: 'customer@example.com',
+            hintText: 'customer@esouqstore.com',
             prefixIcon: Icons.email_outlined,
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,

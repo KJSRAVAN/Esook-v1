@@ -6,6 +6,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/routing/app_routes.dart';
 import '../../../../core/storage/flutter_secure_storage_impl.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/esouq_logo.dart';
 import '../../../auth/data/repositories/auth_repository_impl.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
@@ -225,23 +226,18 @@ class _RiderShellState extends State<RiderShell> {
               padding: const EdgeInsets.symmetric(vertical: 16.0),
               child: Column(
                 children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF7ED),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFFED7AA)),
-                    ),
-                    child: const Icon(
-                      Icons.delivery_dining_rounded,
-                      color: Color(0xFFEA580C),
-                      size: 24,
-                    ),
+                  const EsouqLogo(
+                    key: Key('rider_shell_esouq_logo'),
+                    size: 44,
+                    borderRadius: 10,
+                    backgroundColor: Color(0xFFFFF7ED),
+                    borderColor: Color(0xFFFED7AA),
+                    iconColor: Color(0xFFEA580C),
+                    fallbackIcon: Icons.delivery_dining_rounded,
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'ESOOK Driver',
+                    'ESOUQ Driver',
                     style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11),
                   ),
                 ],

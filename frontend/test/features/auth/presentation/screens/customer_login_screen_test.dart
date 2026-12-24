@@ -62,7 +62,7 @@ void main() {
         setupViewport(tester);
         await tester.pumpWidget(buildTestWidget());
 
-        expect(find.text('Welcome to eSOuQ'), findsOneWidget);
+        expect(find.text('Welcome to ESOUQ'), findsOneWidget);
         expect(
           find.text('Enter your details to sign in or get started'),
           findsOneWidget,
