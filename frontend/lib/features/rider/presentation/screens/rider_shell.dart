@@ -9,6 +9,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../auth/data/repositories/auth_repository_impl.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
+import '../../../auth/presentation/widgets/auth_scope.dart';
 import '../../data/repositories/rider_repository_impl.dart';
 import '../../domain/repositories/rider_repository.dart';
 import '../widgets/rider_scope.dart';
@@ -52,6 +53,7 @@ class _RiderShellState extends State<RiderShell> {
 
   UserModel? _currentUser;
   bool _isLoadingUser = true;
+  bool _initializedAuth = false;
 
   @override
   void initState() {
@@ -67,18 +69,43 @@ class _RiderShellState extends State<RiderShell> {
       timeout: config.connectTimeout,
     );
 
-    _authRepository =
-        widget.authRepository ??
-        AuthRepositoryImpl(apiClient: apiClient, secureStorage: secureStorage);
-
     _riderRepository =
         widget.riderRepository ?? RiderRepositoryImpl(apiClient: apiClient);
 
     if (widget.initialUser != null) {
       _currentUser = widget.initialUser;
       _isLoadingUser = false;
-    } else {
-      _loadSessionUser();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initializedAuth) {
+      _initializedAuth = true;
+      final scopedRepo = AuthScope.maybeOf(context);
+      if (widget.authRepository != null) {
+        _authRepository = widget.authRepository!;
+      } else if (scopedRepo != null) {
+        _authRepository = scopedRepo;
+      } else {
+        final config = AppConfig.fromEnvironment();
+        const secureStorage = FlutterSecureStorageImpl();
+        final apiClient = DefaultApiClient(
+          baseUrl: config.apiBaseUrl,
+          tokenProvider: () => secureStorage.read(key: StorageKeys.authToken),
+          secureStorage: secureStorage,
+          timeout: config.connectTimeout,
+        );
+        _authRepository = AuthRepositoryImpl(
+          apiClient: apiClient,
+          secureStorage: secureStorage,
+          pushService: AuthScope.pushServiceOf(context),
+        );
+      }
+      if (_isLoadingUser && widget.initialUser == null) {
+        _loadSessionUser();
+      }
     }
   }
 

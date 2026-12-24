@@ -265,5 +265,79 @@ void main() {
         expect(find.text('Admin Request Shell'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'distinguishes network, server, and invalid credentials errors and supports Retry',
+      (tester) async {
+        // 1. Network/CORS error -> shows network message (NOT invalid credentials) + Retry
+        mockRepo.loginResult = Result.failure(
+          const NetworkFailure(
+            message: 'Network connection error: XMLHttpRequest error.',
+          ),
+        );
+
+        await tester.pumpWidget(buildRequestWidget());
+
+        await tester.enterText(
+          find.byType(TextFormField).first,
+          'admin@esook.local',
+        );
+        await tester.enterText(find.byType(TextFormField).last, 'Password123!');
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Admin Sign In'));
+        await tester.pumpAndSettle();
+
+        expect(mockRepo.loginCallCount, equals(1));
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(
+          find.text(
+            'Network connection error. Please check your internet connection and try again.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Invalid credentials'), findsNothing);
+        expect(find.text('Retry'), findsOneWidget);
+
+        // 2. Retry triggers a new request; simulate 401 Invalid credentials
+        mockRepo.loginResult = Result.failure(
+          const UnauthorizedFailure(message: 'Invalid credentials'),
+        );
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+
+        expect(mockRepo.loginCallCount, equals(2));
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.text('Invalid credentials'), findsOneWidget);
+        expect(find.text('Retry'), findsNothing);
+
+        // 3. Server error -> shows server message + Retry, then succeeds on Retry
+        mockRepo.loginResult = Result.failure(
+          const ServerFailure(message: 'Service temporarily unavailable'),
+        );
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Admin Sign In'));
+        await tester.pumpAndSettle();
+
+        expect(mockRepo.loginCallCount, equals(3));
+        expect(find.text('Service temporarily unavailable'), findsOneWidget);
+        expect(find.text('Retry'), findsOneWidget);
+
+        mockRepo.loginResult = Result.success(
+          const AuthResponseModel(
+            user: UserModel(
+              id: 'user-esook-admin',
+              phoneNumber: '+966533333333',
+              email: 'admin@esook.local',
+              fullName: 'Esook Super Administrator',
+              role: UserRole.superAdmin,
+            ),
+            token: 'admin_jwt_token',
+          ),
+        );
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+
+        expect(mockRepo.loginCallCount, equals(4));
+        expect(find.text('Admin Home Shell'), findsOneWidget);
+      },
+    );
   });
 }

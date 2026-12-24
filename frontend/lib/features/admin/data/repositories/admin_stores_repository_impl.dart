@@ -1,6 +1,7 @@
 import '../../../../core/error/exceptions.dart';
 import '../../../../core/error/failures.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/utils/file_picker/image_upload_helper.dart';
 import '../../../../core/utils/result.dart';
 import '../../domain/models/admin_area_model.dart';
 import '../../domain/models/admin_store_model.dart';
@@ -74,6 +75,38 @@ class AdminStoresRepositoryImpl implements AdminStoresRepository {
     } catch (e) {
       return Result.failure(
         UnknownFailure(message: 'Failed to fetch areas: $e'),
+      );
+    }
+  }
+
+  @override
+  Future<Result<AdminAreaModel>> createArea({required String name}) async {
+    try {
+      final response = await _apiClient.post<dynamic>(
+        '/stores/areas',
+        body: {'name': name.trim()},
+      );
+
+      final dynamic rawData = response.data;
+      final Map<String, dynamic> rawArea;
+      if (rawData is Map<String, dynamic>) {
+        if (rawData['area'] is Map<String, dynamic>) {
+          rawArea = rawData['area'] as Map<String, dynamic>;
+        } else if (rawData['data'] is Map<String, dynamic>) {
+          rawArea = rawData['data'] as Map<String, dynamic>;
+        } else {
+          rawArea = rawData;
+        }
+      } else {
+        rawArea = const {};
+      }
+
+      return Result.success(AdminAreaModel.fromJson(rawArea));
+    } on AppException catch (e) {
+      return Result.failure(AppFailure.fromException(e));
+    } catch (e) {
+      return Result.failure(
+        UnknownFailure(message: 'Failed to create area: $e'),
       );
     }
   }
@@ -175,5 +208,20 @@ class AdminStoresRepositoryImpl implements AdminStoresRepository {
         UnknownFailure(message: 'Failed to update store $storeId: $e'),
       );
     }
+  }
+
+  @override
+  Future<Result<String>> uploadStoreIcon({
+    required String storeId,
+    required List<int> fileBytes,
+    required String fileName,
+  }) {
+    return ImageUploadHelper.uploadImage(
+      apiClient: _apiClient,
+      endpoint: '/stores/$storeId/upload-icon',
+      fileBytes: fileBytes,
+      fileName: fileName,
+      responseKeys: const ['iconUrl', 'icon_url', 'imageUrl', 'url'],
+    );
   }
 }

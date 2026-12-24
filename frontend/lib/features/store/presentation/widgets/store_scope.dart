@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
+import '../../../banners/domain/repositories/banner_repository.dart';
 import '../../domain/repositories/store_categories_repository.dart';
 import '../../domain/repositories/store_orders_repository.dart';
 import '../../domain/repositories/store_products_repository.dart';
@@ -13,6 +14,7 @@ class StoreScope extends InheritedWidget {
   final StoreOrdersRepository ordersRepository;
   final StoreProductsRepository productsRepository;
   final StoreCategoriesRepository categoriesRepository;
+  final BannerRepository? bannerRepository;
   final AuthRepository authRepository;
   final UserModel? currentUser;
   final String? storeId;
@@ -23,6 +25,7 @@ class StoreScope extends InheritedWidget {
     required this.ordersRepository,
     required this.productsRepository,
     required this.categoriesRepository,
+    this.bannerRepository,
     required this.authRepository,
     this.currentUser,
     this.storeId,
@@ -41,6 +44,8 @@ class StoreScope extends InheritedWidget {
 
   static ApiClient? apiClientOf(BuildContext context) =>
       maybeOf(context)?.apiClient;
+  static BannerRepository? bannerRepositoryOf(BuildContext context) =>
+      maybeOf(context)?.bannerRepository;
 
   static StoreOrdersRepository ordersRepositoryOf(BuildContext context) =>
       of(context).ordersRepository;
@@ -61,6 +66,7 @@ class StoreScope extends InheritedWidget {
     return ordersRepository != oldWidget.ordersRepository ||
         productsRepository != oldWidget.productsRepository ||
         categoriesRepository != oldWidget.categoriesRepository ||
+        bannerRepository != oldWidget.bannerRepository ||
         authRepository != oldWidget.authRepository ||
         currentUser != oldWidget.currentUser ||
         storeId != oldWidget.storeId;

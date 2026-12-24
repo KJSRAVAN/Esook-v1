@@ -57,7 +57,7 @@ void main() {
 
   group('CustomerLoginScreen - Partner OTP Login Flow', () {
     testWidgets(
-      'Step 1: renders full name, email, phone, and request OTP CTA without password or signup link',
+      'Step 1: renders email, phone, and request OTP CTA without full name, password, or signup link',
       (tester) async {
         setupViewport(tester);
         await tester.pumpWidget(buildTestWidget());
@@ -68,10 +68,11 @@ void main() {
           findsOneWidget,
         );
 
-        // Required Step 1 Fields
-        expect(find.text('Full Name'), findsOneWidget);
-        expect(find.byKey(const Key('customer_name_field')), findsOneWidget);
+        // Full Name is not requested during login
+        expect(find.text('Full Name'), findsNothing);
+        expect(find.byKey(const Key('customer_name_field')), findsNothing);
 
+        // Required Step 1 Fields
         expect(find.text('Email Address'), findsOneWidget);
         expect(find.byKey(const Key('customer_email_field')), findsOneWidget);
 
@@ -108,22 +109,17 @@ void main() {
       await tester.tap(find.byKey(const Key('customer_request_otp_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Please enter your full name'), findsOneWidget);
       expect(find.text('Please enter your email address'), findsOneWidget);
       expect(find.text('Please enter your phone number'), findsOneWidget);
       expect(mockRepo.sendOtpCallCount, equals(0));
     });
 
-    testWidgets('Step 1: validates short name, invalid email, and malformed phone', (
+    testWidgets('Step 1: validates invalid email and malformed phone', (
       tester,
     ) async {
       setupViewport(tester);
       await tester.pumpWidget(buildTestWidget());
 
-      await tester.enterText(
-        find.byKey(const Key('customer_name_field')),
-        'A',
-      );
       await tester.enterText(
         find.byKey(const Key('customer_email_field')),
         'invalid-email-address',
@@ -136,24 +132,19 @@ void main() {
       await tester.tap(find.byKey(const Key('customer_request_otp_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Name must be at least 2 characters'), findsOneWidget);
       expect(find.text('Please enter a valid email address'), findsOneWidget);
       expect(find.text('Please enter a valid phone number'), findsOneWidget);
       expect(mockRepo.sendOtpCallCount, equals(0));
     });
 
     testWidgets(
-      'Step 1 -> Step 2: submitting valid details calls sendOtp and transitions to OTP step',
+      'Step 1 -> Step 2: submitting valid email & phone calls sendOtp without name and transitions to OTP step',
       (tester) async {
         setupViewport(tester);
         mockRepo.sendOtpResult = Result.success('OTP sent successfully');
 
         await tester.pumpWidget(buildTestWidget());
 
-        await tester.enterText(
-          find.byKey(const Key('customer_name_field')),
-          'Ahmed Ali',
-        );
         await tester.enterText(
           find.byKey(const Key('customer_email_field')),
           'ahmed@example.com',
@@ -167,7 +158,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(mockRepo.sendOtpCallCount, equals(1));
-        expect(mockRepo.lastSendOtpName, equals('Ahmed Ali'));
+        expect(mockRepo.lastSendOtpName, isNull);
         expect(mockRepo.lastSendOtpEmail, equals('ahmed@example.com'));
         expect(mockRepo.lastSendOtpPhone, equals('+966501234567'));
 
@@ -193,10 +184,6 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
 
       await tester.enterText(
-        find.byKey(const Key('customer_name_field')),
-        'Ahmed Ali',
-      );
-      await tester.enterText(
         find.byKey(const Key('customer_email_field')),
         'ahmed@example.com',
       );
@@ -219,10 +206,6 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
 
       // Transition to Step 2
-      await tester.enterText(
-        find.byKey(const Key('customer_name_field')),
-        'Ahmed Ali',
-      );
       await tester.enterText(
         find.byKey(const Key('customer_email_field')),
         'ahmed@example.com',
@@ -279,10 +262,6 @@ void main() {
 
         // Step 1
         await tester.enterText(
-          find.byKey(const Key('customer_name_field')),
-          'Ahmed Ali',
-        );
-        await tester.enterText(
           find.byKey(const Key('customer_email_field')),
           'ahmed@example.com',
         );
@@ -334,10 +313,6 @@ void main() {
 
         // Step 1
         await tester.enterText(
-          find.byKey(const Key('customer_name_field')),
-          'Ahmed Ali',
-        );
-        await tester.enterText(
           find.byKey(const Key('customer_email_field')),
           'ahmed@example.com',
         );
@@ -377,10 +352,6 @@ void main() {
 
       // Step 1
       await tester.enterText(
-        find.byKey(const Key('customer_name_field')),
-        'Ahmed Ali',
-      );
-      await tester.enterText(
         find.byKey(const Key('customer_email_field')),
         'ahmed@example.com',
       );
@@ -412,10 +383,6 @@ void main() {
 
       // Step 1
       await tester.enterText(
-        find.byKey(const Key('customer_name_field')),
-        'Ahmed Ali',
-      );
-      await tester.enterText(
         find.byKey(const Key('customer_email_field')),
         'ahmed@example.com',
       );
@@ -443,10 +410,6 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
 
       // Step 1
-      await tester.enterText(
-        find.byKey(const Key('customer_name_field')),
-        'Ahmed Ali',
-      );
       await tester.enterText(
         find.byKey(const Key('customer_email_field')),
         'ahmed@example.com',
@@ -484,10 +447,6 @@ void main() {
 
       // Step 1
       await tester.enterText(
-        find.byKey(const Key('customer_name_field')),
-        'Ahmed Ali',
-      );
-      await tester.enterText(
         find.byKey(const Key('customer_email_field')),
         'ahmed@example.com',
       );
@@ -505,7 +464,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('customer_otp_field')), findsNothing);
-      expect(find.byKey(const Key('customer_name_field')), findsOneWidget);
+      expect(find.byKey(const Key('customer_name_field')), findsNothing);
       expect(find.byKey(const Key('customer_email_field')), findsOneWidget);
       expect(find.byKey(const Key('customer_phone_field')), findsOneWidget);
     });
@@ -539,5 +498,162 @@ void main() {
 
       expect(find.text('Admin Magic Link Shell'), findsOneWidget);
     });
+
+    testWidgets(
+      'Priority 1 & 4: single button tap produces exactly one OTP request',
+      (tester) async {
+        setupViewport(tester);
+        mockRepo.sendOtpResult = Result.success('Verification code sent');
+
+        await tester.pumpWidget(buildTestWidget());
+
+        await tester.enterText(
+          find.byKey(const Key('customer_email_field')),
+          'sara@example.com',
+        );
+        await tester.enterText(
+          find.byKey(const Key('customer_phone_field')),
+          '+966551234567',
+        );
+
+        // Tap once
+        await tester.tap(find.byKey(const Key('customer_request_otp_button')));
+        await tester.pumpAndSettle();
+
+        expect(mockRepo.sendOtpCallCount, equals(1));
+        expect(find.text('Verify Phone'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Priority 3 & 4: rate-limit response stops spinner, shows cooldown and enables direct OTP entry',
+      (tester) async {
+        setupViewport(tester);
+        mockRepo.sendOtpResult = Result.failure(
+          const RateLimitFailure(
+            message: 'Too many OTP requests. Please wait before requesting another code.',
+          ),
+        );
+
+        await tester.pumpWidget(buildTestWidget());
+
+        await tester.enterText(
+          find.byKey(const Key('customer_email_field')),
+          'sara@example.com',
+        );
+        await tester.enterText(
+          find.byKey(const Key('customer_phone_field')),
+          '+966551234567',
+        );
+
+        await tester.tap(find.byKey(const Key('customer_request_otp_button')));
+        await tester.pumpAndSettle();
+
+        // Rate limit error is displayed
+        expect(
+          find.text('Too many OTP requests. Please wait before requesting another code.'),
+          findsOneWidget,
+        );
+
+        // Shortcut to enter code is present
+        expect(
+          find.byKey(const Key('customer_already_have_code_button')),
+          findsOneWidget,
+        );
+
+        // Tap shortcut -> transitions to Step 2
+        await tester.tap(find.byKey(const Key('customer_already_have_code_button')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Verify Phone'), findsOneWidget);
+        expect(find.byKey(const Key('customer_otp_field')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Priority 3: loading state is cleanly cleared on failure',
+      (tester) async {
+        setupViewport(tester);
+        mockRepo.sendOtpResult = Result.failure(
+          const UnknownFailure(message: 'Connection timed out'),
+        );
+
+        await tester.pumpWidget(buildTestWidget());
+
+        await tester.enterText(
+          find.byKey(const Key('customer_email_field')),
+          'sara@example.com',
+        );
+        await tester.enterText(
+          find.byKey(const Key('customer_phone_field')),
+          '+966551234567',
+        );
+
+        await tester.tap(find.byKey(const Key('customer_request_otp_button')));
+        await tester.pumpAndSettle();
+
+        // Spinner is stopped, button is interactable
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.byKey(const Key('customer_request_otp_button')), findsOneWidget);
+        expect(find.text('Connection timed out'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Priority 4: Retry performs a new OTP request after NetworkFailure and ServerFailure',
+      (tester) async {
+        setupViewport(tester);
+        mockRepo.sendOtpResult = Result.failure(
+          const NetworkFailure(
+            message: 'Network connection error: XMLHttpRequest error.',
+          ),
+        );
+
+        await tester.pumpWidget(buildTestWidget());
+
+        await tester.enterText(
+          find.byKey(const Key('customer_email_field')),
+          'sara@example.com',
+        );
+        await tester.enterText(
+          find.byKey(const Key('customer_phone_field')),
+          '+966551234567',
+        );
+
+        await tester.tap(find.byKey(const Key('customer_request_otp_button')));
+        await tester.pumpAndSettle();
+
+        expect(mockRepo.sendOtpCallCount, equals(1));
+        expect(
+          find.text(
+            'Network connection error. Please check your internet connection and try again.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Retry'), findsOneWidget);
+
+        // Retry with ServerFailure
+        mockRepo.sendOtpResult = Result.failure(
+          const ServerFailure(message: 'Failed to deliver OTP. Please try again.'),
+        );
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+
+        expect(mockRepo.sendOtpCallCount, equals(2));
+        expect(
+          find.text('Failed to deliver OTP. Please try again.'),
+          findsOneWidget,
+        );
+        expect(find.text('Retry'), findsOneWidget);
+
+        // Retry succeeds -> transitions to Step 2
+        mockRepo.sendOtpResult = Result.success('Verification code sent');
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+
+        expect(mockRepo.sendOtpCallCount, equals(3));
+        expect(find.text('Verify Phone'), findsOneWidget);
+      },
+    );
   });
 }

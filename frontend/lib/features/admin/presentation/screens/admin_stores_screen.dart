@@ -1,8 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/cache/banner_image_cache.dart';
+import '../../../../core/cache/cached_banner_image.dart';
+import '../../../../core/config/app_config.dart';
+import '../../../../core/constants/storage_keys.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../../core/storage/flutter_secure_storage_impl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/file_picker/image_file_picker.dart';
+import '../../../banners/data/repositories/banner_repository_impl.dart';
+import '../../../banners/presentation/screens/banner_management_screen.dart';
 import '../../domain/models/admin_store_model.dart';
 import '../../domain/repositories/admin_stores_repository.dart';
 import '../widgets/admin_scope.dart';
@@ -25,6 +34,7 @@ class AdminStoresScreen extends StatefulWidget {
 class _AdminStoresScreenState extends State<AdminStoresScreen> {
   bool _isLoading = true;
   String? _errorMessage;
+  String? _uploadingIconStoreId;
   List<AdminStoreModel> _stores = const [];
 
   AdminStoresRepository get _repo =>
@@ -152,6 +162,84 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
     );
   }
 
+
+  Future<void> _uploadStoreIcon(AdminStoreModel store) async {
+    if (_uploadingIconStoreId != null) return;
+
+    SelectedImageFile? picked;
+    try {
+      picked = await pickImageFile();
+    } on FormatException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message), backgroundColor: AppColors.error),
+      );
+      return;
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to select image: $e'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
+    if (picked == null || !mounted) return;
+
+    setState(() => _uploadingIconStoreId = store.id);
+    final result = await _repo.uploadStoreIcon(
+      storeId: store.id,
+      fileBytes: picked.bytes,
+      fileName: picked.name,
+    );
+    if (!mounted) return;
+
+    setState(() => _uploadingIconStoreId = null);
+    if (result.isSuccess) {
+      if (store.iconUrl != null) {
+        await BannerImageCache.instance.invalidate(store.iconUrl!);
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Icon updated for "${store.name}".'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+      _loadStores();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result.failureOrNull?.message ?? 'Failed to upload store icon',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
+  void _openStoreBanners(AdminStoreModel store) {
+    final apiClient = AdminScope.apiClientOf(context);
+    final effectiveClient =
+        apiClient ??
+        DefaultApiClient(
+          baseUrl: AppConfig.fromEnvironment().apiBaseUrl,
+          tokenProvider: () =>
+              const FlutterSecureStorageImpl().read(key: StorageKeys.authToken),
+        );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BannerManagementScreen(
+          storeId: store.id,
+          title: '${store.name} Banners',
+          bannerRepository: BannerRepositoryImpl(apiClient: effectiveClient),
+        ),
+      ),
+    );
+  }
 
   Future<void> _openEditStoreDialog(AdminStoreModel store) async {
     final updatedStore = await EditStoreDialog.show(
@@ -320,23 +408,12 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                   children: [
                     Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: store.isActive
-                                ? AppColors.primaryLight
-                                : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(
-                              AppDimensions.radiusSm,
-                            ),
-                          ),
-                          child: Icon(
-                            Icons.storefront_rounded,
-                            color: store.isActive
-                                ? AppColors.primaryDark
-                                : AppColors.textSecondary,
-                            size: 22,
-                          ),
+                        StoreIconAvatar(
+                          iconUrl: store.iconUrl,
+                          cacheVersion: store.updatedAt?.millisecondsSinceEpoch
+                              .toString(),
+                          size: 40,
+                          isActive: store.isActive,
                         ),
                         const SizedBox(width: AppDimensions.spacingSm),
                         Column(
@@ -446,9 +523,55 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                   ),
                 ],
                 const Divider(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: AppDimensions.spacingSm,
+                  runSpacing: AppDimensions.spacingSm,
                   children: [
+                    OutlinedButton.icon(
+                      key: Key('upload_store_icon_btn_${store.id}'),
+                      icon: _uploadingIconStoreId == store.id
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.add_a_photo_outlined, size: 16),
+                      label: Text(
+                        _uploadingIconStoreId == store.id
+                            ? 'Uploading...'
+                            : 'Icon',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.textPrimary,
+                        side: const BorderSide(color: AppColors.borderStrong),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: _uploadingIconStoreId != null
+                          ? null
+                          : () => _uploadStoreIcon(store),
+                    ),
+                    OutlinedButton.icon(
+                      key: Key('manage_banners_btn_${store.id}'),
+                      icon: const Icon(Icons.view_carousel_outlined, size: 16),
+                      label: const Text('Banners'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF7C3AED),
+                        side: const BorderSide(color: Color(0xFF7C3AED)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () => _openStoreBanners(store),
+                    ),
                     OutlinedButton.icon(
                       key: Key('manage_loyalty_btn_${store.id}'),
                       icon: const Icon(Icons.stars_rounded, size: 16, color: Color(0xFFD97706)),
@@ -472,7 +595,6 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                         );
                       },
                     ),
-                    const SizedBox(width: AppDimensions.spacingSm),
                     OutlinedButton.icon(
                       key: Key('manage_staff_btn_${store.id}'),
                       icon: const Icon(Icons.people_outline_rounded, size: 16),
@@ -489,7 +611,6 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                       ),
                       onPressed: () => _navigateToStaffScreen(store),
                     ),
-                    const SizedBox(width: AppDimensions.spacingSm),
                     OutlinedButton.icon(
                       key: Key('manage_catalog_btn_${store.id}'),
                       icon: const Icon(Icons.inventory_2_outlined, size: 16),

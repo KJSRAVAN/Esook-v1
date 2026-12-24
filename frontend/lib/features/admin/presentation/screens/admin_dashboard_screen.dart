@@ -1,8 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/config/app_config.dart';
+import '../../../../core/constants/storage_keys.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../../core/storage/flutter_secure_storage_impl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../banners/data/repositories/banner_repository_impl.dart';
+import '../../../banners/domain/repositories/banner_repository.dart';
+import '../../../banners/presentation/screens/banner_management_screen.dart';
 import '../../domain/models/admin_store_model.dart';
 import '../../domain/models/admin_user_model.dart';
 import '../../domain/repositories/admin_stores_repository.dart';
@@ -14,12 +21,14 @@ import '../widgets/admin_stat_card.dart';
 class AdminDashboardScreen extends StatefulWidget {
   final AdminUsersRepository? usersRepository;
   final AdminStoresRepository? storesRepository;
+  final BannerRepository? bannerRepository;
   final ValueChanged<int>? onNavigateTab;
 
   const AdminDashboardScreen({
     super.key,
     this.usersRepository,
     this.storesRepository,
+    this.bannerRepository,
     this.onNavigateTab,
   });
 
@@ -413,6 +422,53 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => widget.onNavigateTab?.call(4),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  key: const Key('admin_global_banners_tile'),
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(
+                        AppDimensions.radiusSm,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.view_carousel_outlined,
+                      color: Color(0xFFD97706),
+                      size: 20,
+                    ),
+                  ),
+                  title: const Text('Global Banners'),
+                  subtitle: const Text(
+                    'Upload, schedule, and order customer-facing home/login banners',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    final apiClient = AdminScope.apiClientOf(context);
+                    final repo = widget.bannerRepository ??
+                        BannerRepositoryImpl(
+                          apiClient:
+                              apiClient ??
+                              DefaultApiClient(
+                                baseUrl: AppConfig.fromEnvironment().apiBaseUrl,
+                                tokenProvider: () =>
+                                    const FlutterSecureStorageImpl().read(
+                                      key: StorageKeys.authToken,
+                                    ),
+                              ),
+                        );
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => BannerManagementScreen(
+                          storeId: null,
+                          title: 'Global Banners',
+                          bannerRepository: repo,
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),

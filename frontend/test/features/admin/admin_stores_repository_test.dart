@@ -4,14 +4,18 @@ import 'package:esouq/core/network/api_client.dart';
 import 'package:esouq/core/network/http_method.dart';
 import 'package:esouq/core/network/http_transport.dart';
 import 'package:esouq/features/admin/data/repositories/admin_stores_repository_impl.dart';
+import 'package:esouq/features/customer/domain/models/store_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class MockHttpTransport implements HttpTransport {
+class MockHttpTransport implements HttpTransport, MultipartHttpTransport {
   int statusCode = 200;
   String responseBody = '[]';
   Uri? lastUri;
   HttpMethod? lastMethod;
   String? lastBody;
+  List<int>? lastFileBytes;
+  String? lastFilename;
+  String? lastFileField;
 
   @override
   Future<HttpResponseData> send({
@@ -24,6 +28,30 @@ class MockHttpTransport implements HttpTransport {
     lastUri = uri;
     lastMethod = method;
     lastBody = body;
+
+    return HttpResponseData(
+      statusCode: statusCode,
+      body: responseBody,
+      headers: {},
+    );
+  }
+
+  @override
+  Future<HttpResponseData> sendMultipart({
+    required Uri uri,
+    required HttpMethod method,
+    required Map<String, String> headers,
+    required List<int> fileBytes,
+    required String filename,
+    required String fileField,
+    Map<String, String>? fields,
+    Duration? timeout,
+  }) async {
+    lastUri = uri;
+    lastMethod = method;
+    lastFileBytes = fileBytes;
+    lastFilename = filename;
+    lastFileField = fileField;
 
     return HttpResponseData(
       statusCode: statusCode,
@@ -94,6 +122,23 @@ void main() {
       expect(areas[0].id, 'area-1');
       expect(areas[0].name, 'Riyadh-North');
       expect(mockTransport.lastUri?.path, '/stores/areas');
+    });
+
+    test('createArea calls POST /stores/areas with city name', () async {
+      mockTransport.statusCode = 201;
+      mockTransport.responseBody = jsonEncode({
+        'id': 'area-dammam-1',
+        'name': 'Dammam',
+      });
+
+      final result = await storesRepository.createArea(name: '  Dammam  ');
+
+      expect(result.isSuccess, isTrue);
+      expect(result.dataOrNull?.id, 'area-dammam-1');
+      expect(result.dataOrNull?.name, 'Dammam');
+      expect(mockTransport.lastUri?.path, '/stores/areas');
+      expect(mockTransport.lastMethod, HttpMethod.post);
+      expect(jsonDecode(mockTransport.lastBody!), {'name': 'Dammam'});
     });
 
     test('createStore sends POST /stores with areaId and phone', () async {
@@ -230,5 +275,69 @@ void main() {
         expect(sentBody['areaId'], 'cmxfg8k7k0001d9zwi72qp24f');
       },
     );
+
+    test(
+      'uploadStoreIcon sends multipart/form-data to POST /stores/:storeId/upload-icon and extracts iconUrl',
+      () async {
+        mockTransport.statusCode = 201;
+        mockTransport.responseBody = jsonEncode({
+          'iconUrl': 'https://cdn.esouqstore.com/stores/store-1/logo.png',
+        });
+
+        final bytes = [137, 80, 78, 71, 1, 2, 3, 4];
+        final result = await storesRepository.uploadStoreIcon(
+          storeId: 'store-1',
+          fileBytes: bytes,
+          fileName: 'logo.png',
+        );
+
+        expect(result.isSuccess, isTrue);
+        expect(
+          result.dataOrNull,
+          'https://cdn.esouqstore.com/stores/store-1/logo.png',
+        );
+        expect(mockTransport.lastUri?.path, '/stores/store-1/upload-icon');
+        expect(mockTransport.lastMethod, HttpMethod.post);
+        expect(mockTransport.lastFileField, 'file');
+        expect(mockTransport.lastFilename, 'logo.png');
+        expect(mockTransport.lastFileBytes, equals(bytes));
+      },
+    );
+
+    test('uploadStoreIcon rejects unsupported extensions and >5MB files locally', () async {
+      final badExt = await storesRepository.uploadStoreIcon(
+        storeId: 'store-1',
+        fileBytes: [1, 2, 3],
+        fileName: 'logo.gif',
+      );
+      expect(badExt.isFailure, isTrue);
+      expect(mockTransport.lastUri, isNull);
+
+      final tooBig = await storesRepository.uploadStoreIcon(
+        storeId: 'store-1',
+        fileBytes: List<int>.filled(5 * 1024 * 1024 + 1, 1),
+        fileName: 'logo.jpg',
+      );
+      expect(tooBig.isFailure, isTrue);
+      expect(mockTransport.lastUri, isNull);
+    });
+
+    test('StoreModel & AdminStoreModel parse iconUrl, latitude, longitude, and distanceKm', () {
+      final customerStore = StoreModel.fromJson({
+        'id': 'store-geo',
+        'name': 'Geo Store',
+        'area': 'Riyadh',
+        'isActive': true,
+        'iconUrl': 'https://cdn.esouqstore.com/icon.webp',
+        'latitude': 24.7136,
+        'longitude': 46.6753,
+        'distanceKm': 3.25,
+      });
+
+      expect(customerStore.iconUrl, 'https://cdn.esouqstore.com/icon.webp');
+      expect(customerStore.latitude, closeTo(24.7136, 0.0001));
+      expect(customerStore.longitude, closeTo(46.6753, 0.0001));
+      expect(customerStore.distanceKm, closeTo(3.25, 0.0001));
+    });
   });
 }

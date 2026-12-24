@@ -6,6 +6,9 @@ class AdminStoreModel {
   final String? areaName;
   final String? address;
   final String? phone;
+  final String? iconUrl;
+  final double? latitude;
+  final double? longitude;
   final bool isActive;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -21,6 +24,9 @@ class AdminStoreModel {
     this.areaName,
     this.address,
     this.phone,
+    this.iconUrl,
+    this.latitude,
+    this.longitude,
     this.isActive = true,
     this.createdAt,
     this.updatedAt,
@@ -55,6 +61,12 @@ class AdminStoreModel {
         json['store_id'] as String? ??
         '';
 
+    double? parseDouble(dynamic value) {
+      if (value is num) return value.toDouble();
+      if (value is String) return double.tryParse(value);
+      return null;
+    }
+
     return AdminStoreModel(
       id: rawId,
       name: json['name'] as String? ?? '',
@@ -62,6 +74,9 @@ class AdminStoreModel {
       areaName: resolvedAreaName ?? resolvedArea,
       address: json['address'] as String?,
       phone: rawPhone,
+      iconUrl: json['iconUrl'] as String? ?? json['icon_url'] as String?,
+      latitude: parseDouble(json['latitude']),
+      longitude: parseDouble(json['longitude']),
       isActive: isActive,
       createdAt: rawCreatedAt is String
           ? DateTime.tryParse(rawCreatedAt)

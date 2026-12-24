@@ -102,7 +102,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(CustomerChatScreen), findsOneWidget);
-      expect(find.text('Chat Coming Soon'), findsOneWidget);
+      expect(find.byKey(const Key('chat_coming_soon_card')), findsOneWidget);
+      expect(find.byKey(const Key('chat_coming_soon_icon')), findsOneWidget);
+      expect(find.text('Chat is Coming Soon'), findsOneWidget);
+      expect(
+        find.text(
+          'Customer support and live chat will be available here soon to help with your orders.',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('switches to Cart tab when tapped', (tester) async {
@@ -210,7 +218,10 @@ void main() {
 
         expect(find.byType(CustomerAccountScreen), findsOneWidget);
 
-        await tester.tap(find.byKey(const Key('account_signout_button')));
+        final signOutBtn = find.byKey(const Key('account_signout_button'));
+        await tester.ensureVisible(signOutBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(signOutBtn);
         await tester.pumpAndSettle();
 
         expect(mockAuthRepository.logoutCallCount, equals(1));
@@ -361,6 +372,40 @@ void main() {
         );
 
         pointsNotifier.dispose();
+      },
+    );
+
+    testWidgets(
+      'CustomerChatScreen renders responsively on mobile & web and triggers onBackToMarket',
+      (tester) async {
+        var backedToMarket = false;
+
+        for (final size in const [Size(360, 740), Size(1200, 800)]) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: CustomerChatScreen(
+                onBackToMarket: () => backedToMarket = true,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.text('Chat is Coming Soon'), findsOneWidget);
+          expect(find.byKey(const Key('chat_coming_soon_icon')), findsOneWidget);
+          expect(find.byKey(const Key('chat_coming_soon_card')), findsOneWidget);
+        }
+
+        await tester.tap(find.byKey(const Key('chat_back_button')));
+        await tester.pump();
+        expect(backedToMarket, isTrue);
+
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
       },
     );
   });

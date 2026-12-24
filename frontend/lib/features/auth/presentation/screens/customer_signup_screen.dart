@@ -63,35 +63,44 @@ class _CustomerSignupScreenState extends State<CustomerSignupScreen> {
 
     setState(() => _isSubmitting = true);
 
-    final fullName = _fullNameController.text.trim();
-    final email = _emailController.text.trim().toLowerCase();
-    final phone =
-        AuthPhoneHelper.normalizeAuthPhone(_phoneController.text) ??
-        _phoneController.text.trim();
-    final password = _passwordController.text;
+    try {
+      final fullName = _fullNameController.text.trim();
+      final email = _emailController.text.trim().toLowerCase();
+      final phone =
+          AuthPhoneHelper.normalizeAuthPhone(_phoneController.text) ??
+          _phoneController.text.trim();
+      final password = _passwordController.text;
 
-    final result = await _repository.signupCustomer(
-      fullName: fullName,
-      email: email,
-      phoneNumber: phone,
-      password: password,
-    );
+      final result = await _repository.signupCustomer(
+        fullName: fullName,
+        email: email,
+        phoneNumber: phone,
+        password: password,
+      );
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    if (result.isSuccess) {
-      final message =
-          result.dataOrNull ?? 'Account created successfully. You can now log in.';
+      if (result.isSuccess) {
+        final message =
+            result.dataOrNull ?? 'Account created successfully. You can now log in.';
+        setState(() {
+          _successMessage = message;
+          _failure = null;
+        });
+      } else {
+        setState(() {
+          _failure = result.failureOrNull;
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _isSubmitting = false;
-        _successMessage = message;
-        _failure = null;
+        _failure = UnknownFailure(message: 'Signup failed: $e');
       });
-    } else {
-      setState(() {
-        _isSubmitting = false;
-        _failure = result.failureOrNull;
-      });
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 

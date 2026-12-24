@@ -45,6 +45,8 @@ class _AdminMagicLinkRequestScreenState
   }
 
   Future<void> _handleLogin() async {
+    if (_isSubmitting) return;
+
     setState(() => _failure = null);
 
     if (!_formKey.currentState!.validate()) {
@@ -53,36 +55,44 @@ class _AdminMagicLinkRequestScreenState
 
     setState(() => _isSubmitting = true);
 
-    final email = _emailController.text.trim();
-    final password = _passwordController.text;
+    try {
+      final email = _emailController.text.trim();
+      final password = _passwordController.text;
 
-    final result = await _repository.login(email: email, password: password);
+      final result = await _repository.login(email: email, password: password);
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    if (result.isSuccess) {
-      final authResponse = result.dataOrNull!;
-      if (authResponse.user.role != UserRole.superAdmin) {
+      if (result.isSuccess) {
+        final authResponse = result.dataOrNull!;
+        if (authResponse.user.role != UserRole.superAdmin) {
+          setState(() {
+            _failure = const ForbiddenFailure(
+              message: 'Access denied. Super Administrator privileges required.',
+            );
+          });
+          return;
+        }
+
+        RoleRouting.navigateForRole(
+          context,
+          authResponse.user.role,
+          clearStack: true,
+        );
+      } else {
         setState(() {
-          _isSubmitting = false;
-          _failure = const ForbiddenFailure(
-            message: 'Access denied. Super Administrator privileges required.',
-          );
+          _failure = result.failureOrNull;
         });
-        return;
       }
-
-      setState(() => _isSubmitting = false);
-      RoleRouting.navigateForRole(
-        context,
-        authResponse.user.role,
-        clearStack: true,
-      );
-    } else {
+    } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _isSubmitting = false;
-        _failure = result.failureOrNull;
+        _failure = UnknownFailure(message: 'Admin sign-in failed: $e');
       });
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
@@ -121,7 +131,9 @@ class _AdminMagicLinkRequestScreenState
               AuthErrorBanner(
                 failure: _failure,
                 onDismiss: () => setState(() => _failure = null),
-                onRetry: _failure is NetworkFailure ? _handleLogin : null,
+                onRetry: (_failure is NetworkFailure || _failure is ServerFailure)
+                    ? _handleLogin
+                    : null,
               ),
 
             // Email Address Field

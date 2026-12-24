@@ -191,4 +191,52 @@ void main() {
       expect(discountRect.overlaps(pointsRect), isFalse);
     },
   );
+
+  testWidgets(
+    'ProductCard renders compactly at desktop card height with enlarged proportional Add button',
+    (tester) async {
+      final mockRepo = MockCartRepository();
+      final notifier = CartNotifier(cartRepository: mockRepo);
+      await notifier.loadForStore('store-1');
+
+      const offerProduct = ProductModel(
+        id: 'prod-compact-1',
+        storeId: 'store-1',
+        name: 'Organic Valley Whole Milk 1L Bottle',
+        category: 'Dairy & Eggs',
+        price: 18.0,
+        offerPrice: 14.5,
+        isAvailable: true,
+        loyaltyPointsPerUnit: 8,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 162,
+                height: 232,
+                child: ProductCard(product: offerProduct, cartNotifier: notifier),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Dairy & Eggs'), findsOneWidget);
+      expect(find.text('Organic Valley Whole Milk 1L Bottle'), findsOneWidget);
+      expect(find.text('-19%'), findsOneWidget);
+      expect(find.text('+8 pts'), findsOneWidget);
+
+      final addButtonFinder = find.byKey(const Key('add_to_cart_prod-compact-1'));
+      final addRect = tester.getRect(addButtonFinder);
+      expect(addRect.height, greaterThanOrEqualTo(32.0));
+      expect(addRect.width, greaterThanOrEqualTo(64.0));
+      expect(addRect.width, lessThan(110.0));
+    },
+  );
 }

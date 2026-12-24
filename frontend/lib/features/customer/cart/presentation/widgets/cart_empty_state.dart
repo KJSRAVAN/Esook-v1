@@ -1,6 +1,7 @@
 import 'package:esouq/core/theme/app_colors.dart';
 import 'package:esouq/core/theme/app_dimensions.dart';
 import 'package:esouq/core/theme/app_text_styles.dart';
+import 'package:esouq/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 
 /// Modern, production-quality empty state widget for customer cart.
@@ -79,7 +80,7 @@ class CartEmptyState extends StatelessWidget {
                 style: AppTextStyles.titleMedium.copyWith(
                   fontWeight: FontWeight.w800,
                   fontSize: 22.0,
-                  color: AppColors.textPrimary,
+                  color: context.textPrimaryColor,
                   letterSpacing: -0.3,
                 ),
                 textAlign: TextAlign.center,
@@ -92,7 +93,7 @@ class CartEmptyState extends StatelessWidget {
                     ? 'Discover fresh groceries, fresh produce, and daily essentials from $storeName and add them to your cart.'
                     : 'Choose your neighborhood supermarket and add items to your cart to enjoy fast home delivery.',
                 style: AppTextStyles.bodyMedium.copyWith(
-                  color: AppColors.textSecondary,
+                  color: context.textSecondaryColor,
                   fontSize: 14.0,
                   height: 1.45,
                 ),
@@ -104,9 +105,9 @@ class CartEmptyState extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF9FAFB),
+                  color: context.surfaceBgColor,
                   borderRadius: BorderRadius.circular(12.0),
-                  border: Border.all(color: const Color(0xFFF3F4F6)),
+                  border: Border.all(color: context.borderSubtleColor),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,

@@ -4,6 +4,7 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../domain/models/order_model.dart';
 
 /// Card widget representing an individual customer order in the orders list.
@@ -56,13 +57,14 @@ class OrderCard extends StatelessWidget {
         : (order.id.length > 8 ? order.id.substring(0, 8) : order.id);
 
     return Card(
+      color: context.surfaceBgColor,
       margin: const EdgeInsets.symmetric(
         horizontal: AppDimensions.spacingMd,
         vertical: AppDimensions.spacingSm,
       ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-        side: const BorderSide(color: AppColors.borderSubtle),
+        side: BorderSide(color: context.borderSubtleColor),
       ),
       elevation: 0,
       child: InkWell(

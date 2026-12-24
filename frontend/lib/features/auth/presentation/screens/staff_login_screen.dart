@@ -53,6 +53,8 @@ class _StaffLoginScreenState extends State<StaffLoginScreen> {
   }
 
   Future<void> _handleLogin() async {
+    if (_isSubmitting) return;
+
     setState(() => _failure = null);
 
     if (!_formKey.currentState!.validate()) {
@@ -61,53 +63,61 @@ class _StaffLoginScreenState extends State<StaffLoginScreen> {
 
     setState(() => _isSubmitting = true);
 
-    final password = _passwordController.text;
-    final Result<AuthResponseModel> result;
+    try {
+      final password = _passwordController.text;
+      final Result<AuthResponseModel> result;
 
-    if (_method == StaffLoginMethod.phone) {
-      final normalizedPhone =
-          AuthPhoneHelper.normalizeAuthPhone(_phoneController.text)!;
-      result = await _repository.login(
-        phoneNumber: normalizedPhone,
-        password: password,
-      );
-    } else {
-      final email = _emailController.text.trim().toLowerCase();
-      result = await _repository.login(
-        email: email,
-        password: password,
-      );
-    }
-
-    if (!mounted) return;
-
-    if (result.isSuccess) {
-      final authResponse = result.dataOrNull!;
-      final role = authResponse.user.role;
-
-      if (!role.isStoreStaff && !role.isSuperAdmin) {
-        setState(() {
-          _isSubmitting = false;
-          _failure = const ForbiddenFailure(
-            message:
-                'Access denied. Store Staff or Store Manager privileges required.',
-          );
-        });
-        return;
+      if (_method == StaffLoginMethod.phone) {
+        final normalizedPhone =
+            AuthPhoneHelper.normalizeAuthPhone(_phoneController.text)!;
+        result = await _repository.login(
+          phoneNumber: normalizedPhone,
+          password: password,
+        );
+      } else {
+        final email = _emailController.text.trim().toLowerCase();
+        result = await _repository.login(
+          email: email,
+          password: password,
+        );
       }
 
-      setState(() => _isSubmitting = false);
-      // Route according to the authoritative role returned by the backend
-      RoleRouting.navigateForRole(
-        context,
-        role,
-        clearStack: true,
-      );
-    } else {
+      if (!mounted) return;
+
+      if (result.isSuccess) {
+        final authResponse = result.dataOrNull!;
+        final role = authResponse.user.role;
+
+        if (!role.isStoreStaff && !role.isSuperAdmin) {
+          setState(() {
+            _failure = const ForbiddenFailure(
+              message:
+                  'Access denied. Store Staff or Store Manager privileges required.',
+            );
+          });
+          return;
+        }
+
+        // Route according to the authoritative role returned by the backend
+        RoleRouting.navigateForRole(
+          context,
+          role,
+          clearStack: true,
+        );
+      } else {
+        setState(() {
+          _failure = result.failureOrNull;
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _isSubmitting = false;
-        _failure = result.failureOrNull;
+        _failure = UnknownFailure(message: 'Staff login failed: $e');
       });
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
@@ -145,7 +155,9 @@ class _StaffLoginScreenState extends State<StaffLoginScreen> {
               AuthErrorBanner(
                 failure: _failure,
                 onDismiss: () => setState(() => _failure = null),
-                onRetry: _failure is NetworkFailure ? _handleLogin : null,
+                onRetry: (_failure is NetworkFailure || _failure is ServerFailure)
+                    ? _handleLogin
+                    : null,
               ),
 
             // Login Method Toggle (Phone / Email)

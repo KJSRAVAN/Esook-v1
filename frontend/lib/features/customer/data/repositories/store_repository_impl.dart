@@ -16,22 +16,7 @@ class StoreRepositoryImpl implements StoreRepository {
   Future<Result<List<StoreModel>>> getStores() async {
     try {
       final response = await _apiClient.get<dynamic>('/stores');
-      final dynamic rawData = response.data;
-      final List<dynamic> rawList;
-      if (rawData is List) {
-        rawList = rawData;
-      } else if (rawData is Map<String, dynamic>) {
-        rawList =
-            (rawData['stores'] ?? rawData['data']) as List<dynamic>? ?? [];
-      } else {
-        rawList = [];
-      }
-
-      final stores = rawList
-          .whereType<Map<String, dynamic>>()
-          .map((item) => StoreModel.fromJson(item))
-          .toList();
-      return Result.success(stores);
+      return Result.success(_parseStoresList(response.data));
     } on AppException catch (e) {
       return Result.failure(AppFailure.fromException(e));
     } catch (e) {
@@ -39,6 +24,50 @@ class StoreRepositoryImpl implements StoreRepository {
         UnknownFailure(message: 'Failed to fetch stores: $e'),
       );
     }
+  }
+
+  @override
+  Future<Result<List<StoreModel>>> getNearbyStores({
+    required double lat,
+    required double lng,
+    double? radiusKm,
+  }) async {
+    try {
+      final response = await _apiClient.get<dynamic>(
+        '/stores/nearby',
+        queryParameters: {
+          'lat': lat,
+          'lng': lng,
+          if (radiusKm != null) 'radiusKm': radiusKm,
+        },
+      );
+      return Result.success(_parseStoresList(response.data));
+    } on AppException catch (e) {
+      return Result.failure(AppFailure.fromException(e));
+    } catch (e) {
+      return Result.failure(
+        UnknownFailure(message: 'Failed to fetch nearby stores: $e'),
+      );
+    }
+  }
+
+  List<StoreModel> _parseStoresList(dynamic rawData) {
+    final List<dynamic> rawList;
+    if (rawData is List) {
+      rawList = rawData;
+    } else if (rawData is Map<String, dynamic>) {
+      rawList =
+          (rawData['stores'] ?? rawData['data'] ?? rawData['value'])
+              as List<dynamic>? ??
+          const [];
+    } else {
+      rawList = const [];
+    }
+
+    return rawList
+        .whereType<Map<String, dynamic>>()
+        .map((item) => StoreModel.fromJson(item))
+        .toList();
   }
 
   @override

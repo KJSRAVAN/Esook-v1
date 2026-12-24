@@ -8,6 +8,13 @@ abstract interface class StoreRepository {
   /// Fetches all active stores available for customer browsing (GET /stores).
   Future<Result<List<StoreModel>>> getStores();
 
+  /// Fetches nearby active stores sorted by distance (GET /stores/nearby).
+  Future<Result<List<StoreModel>>> getNearbyStores({
+    required double lat,
+    required double lng,
+    double? radiusKm,
+  });
+
   /// Fetches all delivery areas (GET /stores/areas).
   Future<Result<List<AreaModel>>> getAreas();
 

@@ -57,32 +57,45 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('prefills name, email, and read-only phone fields correctly', (
-      tester,
-    ) async {
-      await openEditScreen(tester);
+    testWidgets(
+      'prefills name, locked verified email, and read-only phone fields correctly',
+      (tester) async {
+        await openEditScreen(tester);
 
-      final nameField = find.byKey(const Key('edit_profile_name_field'));
-      final emailField = find.byKey(const Key('edit_profile_email_field'));
-      final phoneField = find.byKey(const Key('edit_profile_phone_field'));
-      final saveBtn = find.byKey(const Key('edit_profile_save_button'));
+        final nameField = find.byKey(const Key('edit_profile_name_field'));
+        final emailField = find.byKey(const Key('edit_profile_email_field'));
+        final phoneField = find.byKey(const Key('edit_profile_phone_field'));
+        final saveBtn = find.byKey(const Key('edit_profile_save_button'));
 
-      expect(nameField, findsOneWidget);
-      expect(emailField, findsOneWidget);
-      expect(phoneField, findsOneWidget);
-      expect(saveBtn, findsOneWidget);
+        expect(nameField, findsOneWidget);
+        expect(emailField, findsOneWidget);
+        expect(phoneField, findsOneWidget);
+        expect(saveBtn, findsOneWidget);
 
-      expect(find.text('Original Name'), findsOneWidget);
-      expect(find.text('original@esouq.com'), findsOneWidget);
-      expect(find.text('+966501234567'), findsOneWidget);
+        expect(find.text('Original Name'), findsOneWidget);
+        expect(find.text('original@esouq.com'), findsOneWidget);
+        expect(find.text('+966501234567'), findsOneWidget);
+        expect(
+          find.byKey(const Key('edit_profile_email_verified_badge')),
+          findsOneWidget,
+        );
+        expect(find.text('Verified'), findsOneWidget);
 
-      // Verify phone field is read-only
-      final phoneTextField = tester.widget<TextField>(
-        find.descendant(of: phoneField, matching: find.byType(TextField)),
-      );
-      expect(phoneTextField.readOnly, isTrue);
-      expect(phoneTextField.enabled, isFalse);
-    });
+        // Verify verified email field is read-only / locked
+        final emailTextField = tester.widget<TextField>(
+          find.descendant(of: emailField, matching: find.byType(TextField)),
+        );
+        expect(emailTextField.readOnly, isTrue);
+        expect(emailTextField.enabled, isFalse);
+
+        // Verify phone field is read-only
+        final phoneTextField = tester.widget<TextField>(
+          find.descendant(of: phoneField, matching: find.byType(TextField)),
+        );
+        expect(phoneTextField.readOnly, isTrue);
+        expect(phoneTextField.enabled, isFalse);
+      },
+    );
 
     testWidgets(
       'shows validation error when name is empty or shorter than 2 characters',
@@ -110,21 +123,29 @@ void main() {
       },
     );
 
-    testWidgets('shows validation error when email format is invalid', (
-      tester,
-    ) async {
-      await openEditScreen(tester);
+    testWidgets(
+      'shows validation error when email format is invalid when email is not yet set',
+      (tester) async {
+        const unsetEmailUser = UserModel(
+          id: 'usr_cust_no_email',
+          phoneNumber: '+966501234567',
+          fullName: 'Original Name',
+          role: UserRole.customer,
+          isActive: true,
+        );
+        await openEditScreen(tester, user: unsetEmailUser);
 
-      final emailField = find.byKey(const Key('edit_profile_email_field'));
-      final saveBtn = find.byKey(const Key('edit_profile_save_button'));
+        final emailField = find.byKey(const Key('edit_profile_email_field'));
+        final saveBtn = find.byKey(const Key('edit_profile_save_button'));
 
-      await tester.enterText(emailField, 'not-an-email');
-      await tester.tap(saveBtn);
-      await tester.pumpAndSettle();
+        await tester.enterText(emailField, 'not-an-email');
+        await tester.tap(saveBtn);
+        await tester.pumpAndSettle();
 
-      expect(find.text('Please enter a valid email address'), findsOneWidget);
-      expect(mockAuthRepository.updateProfileCallCount, equals(0));
-    });
+        expect(find.text('Please enter a valid email address'), findsOneWidget);
+        expect(mockAuthRepository.updateProfileCallCount, equals(0));
+      },
+    );
 
     testWidgets('handles no changes cleanly without triggering API call', (
       tester,
@@ -141,22 +162,20 @@ void main() {
     });
 
     testWidgets(
-      'calls updateProfile with modified name and email on save and returns to Account',
+      'calls updateProfile with modified name only when email is verified and returns to Account',
       (tester) async {
         await openEditScreen(tester);
 
         final nameField = find.byKey(const Key('edit_profile_name_field'));
-        final emailField = find.byKey(const Key('edit_profile_email_field'));
         final saveBtn = find.byKey(const Key('edit_profile_save_button'));
 
         await tester.enterText(nameField, 'New Name');
-        await tester.enterText(emailField, 'new@esouq.com');
         await tester.tap(saveBtn);
         await tester.pump();
 
         expect(mockAuthRepository.updateProfileCallCount, equals(1));
         expect(mockAuthRepository.lastUpdateName, equals('New Name'));
-        expect(mockAuthRepository.lastUpdateEmail, equals('new@esouq.com'));
+        expect(mockAuthRepository.lastUpdateEmail, isNull);
 
         await tester.pumpAndSettle();
         expect(find.text('Profile updated successfully'), findsOneWidget);
@@ -190,6 +209,13 @@ void main() {
     testWidgets(
       'root profile setup: successful save navigates to customerHome when cannot pop',
       (tester) async {
+        const newSetupUser = UserModel(
+          id: 'usr_cust_new',
+          phoneNumber: '+966501234567',
+          fullName: 'Customer',
+          role: UserRole.customer,
+          isActive: true,
+        );
         await tester.pumpWidget(
           MaterialApp(
             routes: {
@@ -198,7 +224,7 @@ void main() {
             },
             home: CustomerEditProfileScreen(
               authRepository: mockAuthRepository,
-              currentUser: initialUser,
+              currentUser: newSetupUser,
             ),
           ),
         );
@@ -223,6 +249,33 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Customer Home Shell'), findsOneWidget);
         expect(find.byType(CustomerEditProfileScreen), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'accepts longer domain TLDs like .store and normalizes email to lowercase when unset',
+      (tester) async {
+        const unsetEmailUser = UserModel(
+          id: 'usr_cust_no_email_2',
+          phoneNumber: '+966501234567',
+          fullName: 'Original Name',
+          role: UserRole.customer,
+          isActive: true,
+        );
+        await openEditScreen(tester, user: unsetEmailUser);
+
+        await tester.enterText(
+          find.byKey(const Key('edit_profile_email_field')),
+          'Customer+Test@Esook.STORE',
+        );
+        await tester.tap(find.byKey(const Key('edit_profile_save_button')));
+        await tester.pumpAndSettle();
+
+        expect(mockAuthRepository.updateProfileCallCount, equals(1));
+        expect(
+          mockAuthRepository.lastUpdateEmail,
+          equals('customer+test@esook.store'),
+        );
       },
     );
   });

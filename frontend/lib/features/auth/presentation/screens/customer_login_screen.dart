@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,6 +9,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/auth_phone_helper.dart';
+import '../../../banners/domain/repositories/banner_repository.dart';
+import '../../../banners/presentation/widgets/banner_carousel.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../widgets/auth_error_banner.dart';
 import '../widgets/auth_primary_button.dart';
@@ -19,16 +20,18 @@ import '../widgets/auth_text_field.dart';
 
 /// Customer login screen for eSOuQ implementing the partner-required 2-step OTP flow.
 ///
-/// - Step 1: Collects Full Name, Email Address, and Phone Number -> `POST /auth/otp/send`.
+/// - Step 1: Collects Email Address and Phone Number -> `POST /auth/otp/send`.
 /// - Step 2: Collects 6-digit OTP -> `POST /auth/otp/verify`.
 /// - Navigation: Routes to [AppRoutes.profileSetup] if `isNew == true`, otherwise [AppRoutes.customerHome].
 class CustomerLoginScreen extends StatefulWidget {
   final AuthRepository? authRepository;
+  final BannerRepository? bannerRepository;
   final int cooldownSeconds;
 
   const CustomerLoginScreen({
     super.key,
     this.authRepository,
+    this.bannerRepository,
     this.cooldownSeconds = 60,
   });
 
@@ -40,7 +43,6 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
   final _detailsFormKey = GlobalKey<FormState>();
   final _otpFormKey = GlobalKey<FormState>();
 
-  final _fullNameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
   final _otpController = TextEditingController();
@@ -52,6 +54,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
   String? _infoMessage;
   Timer? _cooldownTimer;
   int _cooldownRemaining = 0;
+  DateTime? _lastSubmitTime;
 
   bool get _isTestingEnvironment {
     bool isTest = false;
@@ -93,7 +96,6 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
   @override
   void dispose() {
     _cooldownTimer?.cancel();
-    _fullNameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
     _otpController.dispose();
@@ -101,7 +103,14 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
   }
 
   Future<void> _handleRequestOtp() async {
+    final now = DateTime.now();
     if (_isSubmitting || _cooldownRemaining > 0) return;
+    if (!_isTestingEnvironment &&
+        _lastSubmitTime != null &&
+        now.difference(_lastSubmitTime!).inMilliseconds < 1500) {
+      return;
+    }
+    _lastSubmitTime = now;
 
     setState(() {
       _failure = null;
@@ -114,83 +123,118 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
 
     setState(() => _isSubmitting = true);
 
-    final normalizedPhone =
-        AuthPhoneHelper.normalizeAuthPhone(_phoneController.text) ??
-        _phoneController.text.trim();
-    final email = _emailController.text.trim().toLowerCase();
-    final fullName = _fullNameController.text.trim();
+    try {
+      final normalizedPhone =
+          AuthPhoneHelper.normalizeAuthPhone(_phoneController.text) ??
+          _phoneController.text.trim();
+      final email = _emailController.text.trim().toLowerCase();
 
-    final result = await _repository.sendOtp(
-      phone: normalizedPhone,
-      email: email,
-      name: fullName,
-    );
+      final result = await _repository.sendOtp(
+        phone: normalizedPhone,
+        email: email,
+      );
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    if (result.isSuccess) {
-      _startCooldown();
-      setState(() {
-        _isSubmitting = false;
-        _currentStep = 2;
-        _infoMessage = result.dataOrNull ?? 'Verification code sent to your phone';
-        _failure = null;
-      });
-    } else {
-      final failure = result.failureOrNull;
-      if (failure is RateLimitFailure) {
-        _startCooldown(60);
+      if (result.isSuccess) {
+        _startCooldown();
+        setState(() {
+          _currentStep = 2;
+          _infoMessage =
+              result.dataOrNull ?? 'Verification code sent to your phone';
+          _failure = null;
+        });
+      } else {
+        _lastSubmitTime = null;
+        final failure = result.failureOrNull;
+        if (failure is RateLimitFailure) {
+          _startCooldown(60);
+        }
+        setState(() {
+          _failure = failure;
+        });
       }
+    } catch (e) {
+      _lastSubmitTime = null;
+      if (!mounted) return;
       setState(() {
-        _isSubmitting = false;
-        _failure = failure;
+        _failure = UnknownFailure(
+          message: 'Failed to request verification code: $e',
+        );
       });
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
   Future<void> _handleResendOtp() async {
+    final now = DateTime.now();
     if (_isResending || _isSubmitting || _cooldownRemaining > 0) return;
+    if (!_isTestingEnvironment &&
+        _lastSubmitTime != null &&
+        now.difference(_lastSubmitTime!).inMilliseconds < 1500) {
+      return;
+    }
+    _lastSubmitTime = now;
 
     setState(() {
       _failure = null;
       _isResending = true;
     });
 
-    final normalizedPhone =
-        AuthPhoneHelper.normalizeAuthPhone(_phoneController.text) ??
-        _phoneController.text.trim();
-    final email = _emailController.text.trim().toLowerCase();
-    final fullName = _fullNameController.text.trim();
+    try {
+      final normalizedPhone =
+          AuthPhoneHelper.normalizeAuthPhone(_phoneController.text) ??
+          _phoneController.text.trim();
+      final email = _emailController.text.trim().toLowerCase();
 
-    final result = await _repository.sendOtp(
-      phone: normalizedPhone,
-      email: email,
-      name: fullName,
-    );
+      final result = await _repository.sendOtp(
+        phone: normalizedPhone,
+        email: email,
+      );
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    if (result.isSuccess) {
-      _startCooldown();
-      setState(() {
-        _isResending = false;
-        _infoMessage = result.dataOrNull ?? 'New verification code sent';
-        _failure = null;
-      });
-    } else {
-      final failure = result.failureOrNull;
-      if (failure is RateLimitFailure) {
-        _startCooldown(60);
+      if (result.isSuccess) {
+        _startCooldown();
+        setState(() {
+          _infoMessage = result.dataOrNull ?? 'New verification code sent';
+          _failure = null;
+        });
+      } else {
+        final failure = result.failureOrNull;
+        if (failure is RateLimitFailure) {
+          _startCooldown(60);
+        }
+        setState(() {
+          _failure = failure;
+        });
       }
+    } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _isResending = false;
-        _failure = failure;
+        _failure = UnknownFailure(
+          message: 'Failed to resend verification code: $e',
+        );
       });
+    } finally {
+      if (mounted) {
+        setState(() => _isResending = false);
+      }
     }
   }
 
   Future<void> _handleVerifyOtp() async {
+    final now = DateTime.now();
     if (_isSubmitting) return;
+    if (!_isTestingEnvironment &&
+        _lastSubmitTime != null &&
+        now.difference(_lastSubmitTime!).inMilliseconds < 1000) {
+      return;
+    }
+    _lastSubmitTime = now;
 
     setState(() {
       _failure = null;
@@ -203,39 +247,49 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
 
     setState(() => _isSubmitting = true);
 
-    final normalizedPhone =
-        AuthPhoneHelper.normalizeAuthPhone(_phoneController.text) ??
-        _phoneController.text.trim();
-    final code = _otpController.text.trim();
+    try {
+      final normalizedPhone =
+          AuthPhoneHelper.normalizeAuthPhone(_phoneController.text) ??
+          _phoneController.text.trim();
+      final code = _otpController.text.trim();
 
-    final result = await _repository.verifyOtp(
-      phone: normalizedPhone,
-      code: code,
-    );
+      final result = await _repository.verifyOtp(
+        phone: normalizedPhone,
+        code: code,
+      );
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    if (result.isSuccess) {
-      final authResponse = result.dataOrNull!;
-      setState(() => _isSubmitting = false);
-
-      if (authResponse.isNew) {
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          AppRoutes.profileSetup,
-          (route) => false,
-          arguments: authResponse.user,
-        );
+      if (result.isSuccess) {
+        final authResponse = result.dataOrNull!;
+        if (authResponse.isNew) {
+          Navigator.of(context).pushNamedAndRemoveUntil(
+            AppRoutes.profileSetup,
+            (route) => false,
+            arguments: authResponse.user,
+          );
+        } else {
+          Navigator.of(context).pushNamedAndRemoveUntil(
+            AppRoutes.customerHome,
+            (route) => false,
+          );
+        }
       } else {
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          AppRoutes.customerHome,
-          (route) => false,
-        );
+        _lastSubmitTime = null;
+        setState(() {
+          _failure = result.failureOrNull;
+        });
       }
-    } else {
+    } catch (e) {
+      _lastSubmitTime = null;
+      if (!mounted) return;
       setState(() {
-        _isSubmitting = false;
-        _failure = result.failureOrNull;
+        _failure = UnknownFailure(message: 'Verification failed: $e');
       });
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
@@ -267,37 +321,25 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          BannerCarousel(
+            key: const Key('login_global_banners'),
+            storeId: null,
+            bannerRepository: widget.bannerRepository,
+            height: 112,
+            padding: const EdgeInsets.only(bottom: AppDimensions.spacingMd),
+          ),
+
           // Error Banner
           if (_failure != null)
             AuthErrorBanner(
               failure: _failure,
               onDismiss: () => setState(() => _failure = null),
-              onRetry: _failure is NetworkFailure ? _handleRequestOtp : null,
+              onRetry: (_failure is NetworkFailure || _failure is ServerFailure)
+                  ? _handleRequestOtp
+                  : null,
             ),
 
-          // 1. Full Name Field
-          AuthTextField(
-            key: const Key('customer_name_field'),
-            controller: _fullNameController,
-            label: 'Full Name',
-            hintText: 'Ahmed Ali',
-            prefixIcon: Icons.person_outline_rounded,
-            textInputAction: TextInputAction.next,
-            enabled: !_isSubmitting,
-            validator: (value) {
-              if (value == null || value.trim().isEmpty) {
-                return 'Please enter your full name';
-              }
-              if (value.trim().length < 2) {
-                return 'Name must be at least 2 characters';
-              }
-              return null;
-            },
-          ),
-
-          const SizedBox(height: AppDimensions.spacingMd),
-
-          // 2. Email Address Field
+          // 1. Email Address Field
           AuthTextField(
             key: const Key('customer_email_field'),
             controller: _emailController,
@@ -333,7 +375,7 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
             textInputAction: TextInputAction.done,
             letterSpacing: 0.0,
             enabled: !_isSubmitting,
-            onFieldSubmitted: (_) => _handleRequestOtp(),
+            onFieldSubmitted: (_) => FocusScope.of(context).unfocus(),
             validator: (value) => AuthPhoneHelper.validateAuthPhone(
               value,
               requiredMessage: 'Please enter your phone number',
@@ -353,6 +395,29 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
                 ? null
                 : _handleRequestOtp,
           ),
+
+          if (_failure is RateLimitFailure || _cooldownRemaining > 0) ...[
+            const SizedBox(height: AppDimensions.spacingSm),
+            Center(
+              child: TextButton(
+                key: const Key('customer_already_have_code_button'),
+                onPressed: _isSubmitting
+                    ? null
+                    : () {
+                        setState(() {
+                          _currentStep = 2;
+                          _failure = null;
+                          _infoMessage =
+                              'Enter the verification code received on your phone.';
+                        });
+                      },
+                child: const Text(
+                  'Already have a code? Enter verification code',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -404,7 +469,9 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
             AuthErrorBanner(
               failure: _failure,
               onDismiss: () => setState(() => _failure = null),
-              onRetry: _failure is NetworkFailure ? _handleVerifyOtp : null,
+              onRetry: (_failure is NetworkFailure || _failure is ServerFailure)
+                  ? _handleVerifyOtp
+                  : null,
             ),
 
           // Phone display badge with Edit action
@@ -580,21 +647,6 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
             ),
           ],
         ),
-        if (kDebugMode) ...[
-          const SizedBox(height: AppDimensions.spacingMd),
-          OutlinedButton.icon(
-            key: const Key('dev_customer_preview_button'),
-            onPressed: () =>
-                Navigator.of(context).pushNamed(AppRoutes.devCustomerPreview),
-            icon: const Icon(Icons.preview_rounded, size: 18),
-            label: const Text('Developer Preview: Customer Shell'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.primaryDark,
-              side: const BorderSide(color: AppColors.primary, width: 1),
-              backgroundColor: AppColors.primaryLight.withValues(alpha: 0.5),
-            ),
-          ),
-        ],
       ],
     );
   }

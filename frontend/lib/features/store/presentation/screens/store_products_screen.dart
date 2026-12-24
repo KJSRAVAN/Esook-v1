@@ -17,12 +17,14 @@ class StoreProductsScreen extends StatefulWidget {
   final String? storeId;
   final StoreProductsRepository? productsRepository;
   final StoreCategoriesRepository? categoriesRepository;
+  final Future<SelectedCsvFile?> Function()? onPickCsvFile;
 
   const StoreProductsScreen({
     super.key,
     this.storeId,
     this.productsRepository,
     this.categoriesRepository,
+    this.onPickCsvFile,
   });
 
   @override
@@ -193,15 +195,33 @@ class _StoreProductsScreenState extends State<StoreProductsScreen> {
               icon: const Icon(Icons.upload_file_rounded),
               tooltip: 'Bulk Import CSV',
               onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
                 final storeId = _effectiveStoreId;
-                if (storeId == null) return;
+                if (storeId == null || storeId.isEmpty) {
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('Store ID is not available for CSV import.'),
+                      backgroundColor: AppColors.error,
+                    ),
+                  );
+                  return;
+                }
                 final result = await AdminCsvImportDialog.show(
                   context,
                   storeId: storeId,
                   productsRepository: _productsRepo,
+                  onPickFile: widget.onPickCsvFile,
                 );
                 if (result != null && mounted) {
                   _loadProductsAndCategories();
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'CSV Import complete: ${result.imported} imported, ${result.updated} updated, ${result.skipped} skipped',
+                      ),
+                      backgroundColor: AppColors.success,
+                    ),
+                  );
                 }
               },
             ),

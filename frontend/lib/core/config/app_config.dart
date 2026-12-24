@@ -19,13 +19,13 @@ class AppConfig {
       'APP_CURRENCY',
       defaultValue: 'SAR',
     ),
-    this.connectTimeout = const Duration(seconds: 15),
-    this.receiveTimeout = const Duration(seconds: 15),
+    this.connectTimeout = const Duration(seconds: 45),
+    this.receiveTimeout = const Duration(seconds: 45),
   });
 
   /// Factory creating configuration from environment definitions.
   factory AppConfig.fromEnvironment() {
-    const defaultBaseUrl = 'https://esook-production.onrender.com';
+    const defaultBaseUrl = 'https://api.esouqstore.com/';
     const baseUrl = String.fromEnvironment(
       'API_BASE_URL',
       defaultValue: defaultBaseUrl,
@@ -42,6 +42,12 @@ class AppConfig {
       defaultCurrency: currency,
     );
   }
+
+  /// Base URL normalized without trailing slashes to prevent duplicate slashes in paths.
+  String get normalizedApiBaseUrl => normalizeBaseUrl(apiBaseUrl);
+
+  static String normalizeBaseUrl(String url) =>
+      url.trim().replaceAll(RegExp(r'/+$'), '');
 
   bool get isProduction => environment == Environment.prod;
   bool get isStaging => environment == Environment.staging;

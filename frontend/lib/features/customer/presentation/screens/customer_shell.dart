@@ -4,17 +4,25 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/constants/storage_keys.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/storage/flutter_secure_storage_impl.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/storage/secure_storage.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/theme_controller.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
+import '../../../auth/presentation/widgets/auth_scope.dart';
+import '../../../banners/data/repositories/banner_repository_impl.dart';
+import '../../../banners/domain/repositories/banner_repository.dart';
 import '../../application/points_notifier.dart';
+import '../../application/wishlist_notifier.dart';
 import '../../cart/application/cart_notifier.dart';
 import '../../cart/data/cart_repository_impl.dart';
 import '../../cart/domain/cart_repository.dart';
 import '../../cart/presentation/screens/cart_screen.dart';
+import '../../data/repositories/customer_address_repository_impl.dart';
 import '../../data/repositories/order_repository_impl.dart';
 import '../../data/repositories/product_repository_impl.dart';
 import '../../data/repositories/store_repository_impl.dart';
 import '../../domain/models/store_model.dart';
+import '../../domain/repositories/customer_address_repository.dart';
 import '../../domain/repositories/order_repository.dart';
 import '../../domain/repositories/product_repository.dart';
 import '../../domain/repositories/store_repository.dart';
@@ -33,8 +41,13 @@ class CustomerShell extends StatefulWidget {
   final ProductRepository? productRepository;
   final CartRepository? cartRepository;
   final OrderRepository? orderRepository;
+  final BannerRepository? bannerRepository;
   final CartNotifier? cartNotifier;
   final PointsNotifier? pointsNotifier;
+  final WishlistNotifier? wishlistNotifier;
+  final CustomerAddressRepository? addressRepository;
+  final ThemeController? themeController;
+  final SecureStorage? secureStorage;
   final StoreModel? initialSelectedStore;
   final ValueNotifier<StoreModel?>? selectedStoreNotifier;
   final ValueNotifier<int>? ordersRefreshNotifier;
@@ -47,8 +60,13 @@ class CustomerShell extends StatefulWidget {
     this.productRepository,
     this.cartRepository,
     this.orderRepository,
+    this.bannerRepository,
     this.cartNotifier,
     this.pointsNotifier,
+    this.wishlistNotifier,
+    this.addressRepository,
+    this.themeController,
+    this.secureStorage,
     this.initialSelectedStore,
     this.selectedStoreNotifier,
     this.ordersRefreshNotifier,
@@ -69,10 +87,14 @@ class _CustomerShellState extends State<CustomerShell> {
   late final ProductRepository _productRepository;
   late final CartRepository _cartRepository;
   late final OrderRepository _orderRepository;
+  late final CustomerAddressRepository _addressRepository;
+  late final BannerRepository? _bannerRepository;
   late final CartNotifier _cartNotifier;
   late final bool _ownsCartNotifier;
   late final PointsNotifier _pointsNotifier;
   late final bool _ownsPointsNotifier;
+  late final WishlistNotifier _wishlistNotifier;
+  late final bool _ownsWishlistNotifier;
 
   @override
   void initState() {
@@ -96,7 +118,7 @@ class _CustomerShellState extends State<CustomerShell> {
     }
 
     final config = AppConfig.fromEnvironment();
-    const secureStorage = FlutterSecureStorageImpl();
+    final secureStorage = widget.secureStorage ?? const FlutterSecureStorageImpl();
     final defaultApiClient = DefaultApiClient(
       baseUrl: config.apiBaseUrl,
       tokenProvider: () => secureStorage.read(key: StorageKeys.authToken),
@@ -116,6 +138,19 @@ class _CustomerShellState extends State<CustomerShell> {
     _orderRepository =
         widget.orderRepository ??
         OrderRepositoryImpl(apiClient: defaultApiClient);
+    _addressRepository =
+        widget.addressRepository ??
+        CustomerAddressRepositoryImpl(apiClient: defaultApiClient);
+    final hasInjectedRepos =
+        widget.storeRepository != null ||
+        widget.productRepository != null ||
+        widget.cartRepository != null ||
+        widget.orderRepository != null;
+    _bannerRepository =
+        widget.bannerRepository ??
+        (hasInjectedRepos
+            ? null
+            : BannerRepositoryImpl(apiClient: defaultApiClient));
 
     if (widget.cartNotifier != null) {
       _cartNotifier = widget.cartNotifier!;
@@ -131,6 +166,40 @@ class _CustomerShellState extends State<CustomerShell> {
     } else {
       _pointsNotifier = PointsNotifier(orderRepository: _orderRepository);
       _ownsPointsNotifier = true;
+    }
+
+    if (widget.wishlistNotifier != null) {
+      _wishlistNotifier = widget.wishlistNotifier!;
+      _ownsWishlistNotifier = false;
+    } else {
+      _wishlistNotifier = WishlistNotifier(
+        secureStorage: secureStorage,
+        userIdProvider: () async {
+          final storedId = await secureStorage.read(key: StorageKeys.userId);
+          if (storedId != null && storedId.trim().isNotEmpty) {
+            return storedId.trim();
+          }
+          if (!mounted) return null;
+          final authRepo =
+              widget.authRepository ??
+              context.getInheritedWidgetOfExactType<AuthScope>()?.repository;
+          if (authRepo == null) return null;
+          final res = await authRepo.getCurrentUser();
+          final fetchedId = res.dataOrNull?.id.trim();
+          if (fetchedId != null && fetchedId.isNotEmpty) {
+            await secureStorage.write(
+              key: StorageKeys.userId,
+              value: fetchedId,
+            );
+            return fetchedId;
+          }
+          return null;
+        },
+      );
+      _ownsWishlistNotifier = true;
+    }
+    if (!_wishlistNotifier.isLoaded) {
+      _wishlistNotifier.load();
     }
 
     _storeNotifier.addListener(_onStoreChanged);
@@ -154,6 +223,9 @@ class _CustomerShellState extends State<CustomerShell> {
   @override
   void dispose() {
     _storeNotifier.removeListener(_onStoreChanged);
+    if (_ownsWishlistNotifier) {
+      _wishlistNotifier.dispose();
+    }
     if (_ownsPointsNotifier) {
       _pointsNotifier.dispose();
     }
@@ -188,9 +260,12 @@ class _CustomerShellState extends State<CustomerShell> {
       orderRepository: _orderRepository,
       cartNotifier: _cartNotifier,
       pointsNotifier: _pointsNotifier,
+      wishlistNotifier: _wishlistNotifier,
+      addressRepository: _addressRepository,
+      bannerRepository: _bannerRepository,
       selectedStoreNotifier: _storeNotifier,
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.scaffoldBgColor,
         body: IndexedStack(
           index: _currentIndex,
           children: [
@@ -200,6 +275,7 @@ class _CustomerShellState extends State<CustomerShell> {
               selectedStoreNotifier: _storeNotifier,
               cartNotifier: _cartNotifier,
               pointsNotifier: _pointsNotifier,
+              wishlistNotifier: _wishlistNotifier,
               onViewCart: () => _onNavigationTabSelected(2),
             ),
             CustomerChatScreen(
@@ -224,6 +300,9 @@ class _CustomerShellState extends State<CustomerShell> {
             CustomerAccountScreen(
               authRepository: widget.authRepository,
               pointsNotifier: _pointsNotifier,
+              wishlistNotifier: _wishlistNotifier,
+              addressRepository: _addressRepository,
+              themeController: widget.themeController,
             ),
           ],
         ),

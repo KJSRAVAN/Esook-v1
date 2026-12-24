@@ -7,15 +7,18 @@ import '../../../../core/routing/app_routes.dart';
 import '../../../../core/storage/flutter_secure_storage_impl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../auth/data/repositories/auth_repository_impl.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
 import '../../../auth/presentation/widgets/auth_scope.dart';
 
-/// Screen allowing customers to edit their profile details (Name & Email).
+/// Screen allowing customers to edit their profile details.
 ///
-/// Strictly enforces the backend contract:
-/// - Calls `PATCH /users/me` with only name and/or email.
+/// Strictly enforces the backend contract and OTP verification rules:
+/// - Verified email addresses (already present on the account) are read-only
+///   with a verified badge and cannot be changed through normal profile editing.
+/// - Calls `PATCH /users/me` with modified allowed fields (name, or initial email when unset).
 /// - Phone number is read-only and cannot be updated.
 class CustomerEditProfileScreen extends StatefulWidget {
   final AuthRepository? authRepository;
@@ -41,7 +44,10 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
   bool _isSaving = false;
   String? _errorMessage;
 
-  static final RegExp _emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
+  bool get _isEmailLocked =>
+      (widget.currentUser.email ?? '').trim().isNotEmpty;
+
+  static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
   AuthRepository get _repository {
     if (widget.authRepository != null) return widget.authRepository!;
@@ -90,13 +96,19 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
     }
 
     final trimmedName = _nameController.text.trim();
-    final trimmedEmail = _emailController.text.trim();
+    final trimmedEmail = _emailController.text.trim().toLowerCase();
 
     // Check if any actual changes were made
     final currentName = widget.currentUser.fullName.trim();
-    final currentEmail = (widget.currentUser.email ?? '').trim();
+    final currentEmail = (widget.currentUser.email ?? '').trim().toLowerCase();
 
-    if (trimmedName == currentName && trimmedEmail == currentEmail) {
+    final nameChanged = trimmedName != currentName;
+    final emailChanged =
+        !_isEmailLocked &&
+        trimmedEmail.isNotEmpty &&
+        trimmedEmail != currentEmail;
+
+    if (!nameChanged && !emailChanged) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('No changes to save'),
@@ -108,46 +120,62 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
 
     setState(() => _isSaving = true);
 
-    final result = await _repository.updateProfile(
-      name: trimmedName != currentName ? trimmedName : null,
-      email: trimmedEmail.isNotEmpty
-          ? (trimmedEmail != currentEmail ? trimmedEmail : null)
-          : null,
-    );
+    try {
+      final result = await _repository.updateProfile(
+        name: nameChanged ? trimmedName : null,
+        email: emailChanged ? trimmedEmail : null,
+      );
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    result.fold(
-      onSuccess: (updatedUser) {
-        setState(() => _isSaving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Profile updated successfully'),
-            backgroundColor: AppColors.success,
-          ),
-        );
-        if (Navigator.of(context).canPop()) {
-          Navigator.of(context).pop(updatedUser);
-        } else {
-          Navigator.of(context).pushNamedAndRemoveUntil(
-            AppRoutes.customerHome,
-            (route) => false,
+      result.fold(
+        onSuccess: (updatedUser) {
+          setState(() => _isSaving = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Profile updated successfully'),
+              backgroundColor: AppColors.success,
+            ),
           );
-        }
-      },
-      onFailure: (failure) {
-        setState(() {
-          _isSaving = false;
-          _errorMessage = failure.message;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(failure.message),
-            backgroundColor: AppColors.error,
-          ),
-        );
-      },
-    );
+          if (Navigator.of(context).canPop()) {
+            Navigator.of(context).pop(updatedUser);
+          } else {
+            Navigator.of(context).pushNamedAndRemoveUntil(
+              AppRoutes.customerHome,
+              (route) => false,
+            );
+          }
+        },
+        onFailure: (failure) {
+          setState(() {
+            _isSaving = false;
+            _errorMessage = failure.message;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(failure.message),
+              backgroundColor: AppColors.error,
+            ),
+          );
+        },
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final message = 'Failed to update profile: $e';
+      setState(() {
+        _errorMessage = message;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
   }
 
   @override
@@ -155,11 +183,11 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.scaffoldBgColor,
       appBar: AppBar(
         title: const Text('Edit Profile'),
-        backgroundColor: AppColors.surface,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: context.surfaceBgColor,
+        foregroundColor: context.textPrimaryColor,
         elevation: 0,
         automaticallyImplyLeading: Navigator.of(context).canPop(),
       ),
@@ -211,11 +239,11 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
                     Container(
                       padding: const EdgeInsets.all(AppDimensions.spacingLg),
                       decoration: BoxDecoration(
-                        color: AppColors.surface,
+                        color: context.surfaceBgColor,
                         borderRadius: BorderRadius.circular(
                           AppDimensions.radiusMd,
                         ),
-                        border: Border.all(color: AppColors.borderSubtle),
+                        border: Border.all(color: context.borderSubtleColor),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -225,7 +253,7 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
                             'Full Name',
                             style: theme.textTheme.labelLarge?.copyWith(
                               fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
+                              color: context.textPrimaryColor,
                             ),
                           ),
                           const SizedBox(height: AppDimensions.spacingXs),
@@ -237,21 +265,21 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
                               hintText: 'Enter your full name',
                               prefixIcon: const Icon(Icons.person_outline),
                               filled: true,
-                              fillColor: AppColors.background,
+                              fillColor: context.scaffoldBgColor,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(
                                   AppDimensions.radiusSm,
                                 ),
-                                borderSide: const BorderSide(
-                                  color: AppColors.borderSubtle,
+                                borderSide: BorderSide(
+                                  color: context.borderSubtleColor,
                                 ),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(
                                   AppDimensions.radiusSm,
                                 ),
-                                borderSide: const BorderSide(
-                                  color: AppColors.borderSubtle,
+                                borderSide: BorderSide(
+                                  color: context.borderSubtleColor,
                                 ),
                               ),
                               focusedBorder: OutlineInputBorder(
@@ -281,25 +309,88 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
 
                           const SizedBox(height: AppDimensions.spacingMd),
 
-                          // Email label & field
-                          Text(
-                            'Email Address (Optional)',
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
-                            ),
+                          // Email label & field (locked once verified via OTP)
+                          Row(
+                            children: [
+                              Text(
+                                _isEmailLocked
+                                    ? 'Email Address'
+                                    : 'Email Address (Optional)',
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              if (_isEmailLocked) ...[
+                                const SizedBox(width: AppDimensions.spacingXs),
+                                Container(
+                                  key: const Key(
+                                    'edit_profile_email_verified_badge',
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primaryLight,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.verified_outlined,
+                                        size: 11,
+                                        color: AppColors.primaryDark,
+                                      ),
+                                      SizedBox(width: 2),
+                                      Text(
+                                        'Verified',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.primaryDark,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                           const SizedBox(height: AppDimensions.spacingXs),
                           TextFormField(
                             key: const Key('edit_profile_email_field'),
                             controller: _emailController,
-                            enabled: !_isSaving,
+                            readOnly: _isEmailLocked,
+                            enabled: !_isEmailLocked && !_isSaving,
                             keyboardType: TextInputType.emailAddress,
                             decoration: InputDecoration(
                               hintText: 'name@example.com',
-                              prefixIcon: const Icon(Icons.email_outlined),
+                              prefixIcon: Icon(
+                                Icons.email_outlined,
+                                color: _isEmailLocked
+                                    ? AppColors.textTertiary
+                                    : null,
+                              ),
+                              suffixIcon: _isEmailLocked
+                                  ? const Icon(
+                                      Icons.lock_outline,
+                                      size: 18,
+                                      color: AppColors.textTertiary,
+                                    )
+                                  : null,
+                              helperText: _isEmailLocked
+                                  ? 'Verified via OTP. Your email address cannot be changed.'
+                                  : null,
+                              helperStyle: const TextStyle(
+                                fontSize: 11,
+                                color: AppColors.textTertiary,
+                              ),
                               filled: true,
-                              fillColor: AppColors.background,
+                              fillColor: _isEmailLocked
+                                  ? const Color(0xFFF8FAFC)
+                                  : AppColors.background,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(
                                   AppDimensions.radiusSm,
@@ -309,6 +400,14 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
                                 ),
                               ),
                               enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(
+                                  AppDimensions.radiusSm,
+                                ),
+                                borderSide: const BorderSide(
+                                  color: AppColors.borderSubtle,
+                                ),
+                              ),
+                              disabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(
                                   AppDimensions.radiusSm,
                                 ),
@@ -327,7 +426,9 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
                               ),
                             ),
                             validator: (value) {
-                              if (value == null || value.trim().isEmpty) {
+                              if (_isEmailLocked ||
+                                  value == null ||
+                                  value.trim().isEmpty) {
                                 return null;
                               }
                               if (!_emailRegex.hasMatch(value.trim())) {

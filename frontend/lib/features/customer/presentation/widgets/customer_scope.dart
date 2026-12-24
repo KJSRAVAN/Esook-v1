@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../banners/domain/repositories/banner_repository.dart';
 import '../../application/points_notifier.dart';
+import '../../application/wishlist_notifier.dart';
 import '../../cart/application/cart_notifier.dart';
 import '../../cart/domain/cart_repository.dart';
 import '../../domain/models/store_model.dart';
+import '../../domain/repositories/customer_address_repository.dart';
 import '../../domain/repositories/order_repository.dart';
 import '../../domain/repositories/product_repository.dart';
 import '../../domain/repositories/store_repository.dart';
@@ -16,6 +19,9 @@ class CustomerScope extends InheritedWidget {
   final OrderRepository orderRepository;
   final CartNotifier cartNotifier;
   final PointsNotifier? pointsNotifier;
+  final WishlistNotifier? wishlistNotifier;
+  final CustomerAddressRepository? addressRepository;
+  final BannerRepository? bannerRepository;
   final ValueNotifier<StoreModel?> selectedStoreNotifier;
 
   const CustomerScope({
@@ -26,6 +32,9 @@ class CustomerScope extends InheritedWidget {
     required this.orderRepository,
     required this.cartNotifier,
     this.pointsNotifier,
+    this.wishlistNotifier,
+    this.addressRepository,
+    this.bannerRepository,
     required this.selectedStoreNotifier,
     required super.child,
   });
@@ -66,6 +75,18 @@ class CustomerScope extends InheritedWidget {
     return maybeOf(context)?.pointsNotifier;
   }
 
+  static WishlistNotifier? wishlistNotifierOf(BuildContext context) {
+    return maybeOf(context)?.wishlistNotifier;
+  }
+
+  static CustomerAddressRepository? addressRepositoryOf(BuildContext context) {
+    return maybeOf(context)?.addressRepository;
+  }
+
+  static BannerRepository? bannerRepositoryOf(BuildContext context) {
+    return maybeOf(context)?.bannerRepository;
+  }
+
   static StoreModel? selectedStoreOf(BuildContext context) {
     return of(context).selectedStoreNotifier.value;
   }
@@ -78,6 +99,9 @@ class CustomerScope extends InheritedWidget {
         orderRepository != oldWidget.orderRepository ||
         cartNotifier != oldWidget.cartNotifier ||
         pointsNotifier != oldWidget.pointsNotifier ||
+        wishlistNotifier != oldWidget.wishlistNotifier ||
+        addressRepository != oldWidget.addressRepository ||
+        bannerRepository != oldWidget.bannerRepository ||
         selectedStoreNotifier != oldWidget.selectedStoreNotifier;
   }
 }

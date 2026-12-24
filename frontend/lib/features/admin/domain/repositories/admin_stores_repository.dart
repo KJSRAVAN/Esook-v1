@@ -12,6 +12,10 @@ abstract interface class AdminStoresRepository {
   /// Backend endpoint: `GET /stores/areas`
   Future<Result<List<AdminAreaModel>>> getAreas();
 
+  /// Create a delivery area if it does not yet exist.
+  /// Backend endpoint: `POST /stores/areas`
+  Future<Result<AdminAreaModel>> createArea({required String name});
+
   /// Create a new store.
   /// Backend endpoint: `POST /stores`
   /// Payload: `{ name, areaId, address?, phone? }`
@@ -35,5 +39,12 @@ abstract interface class AdminStoresRepository {
     String? address,
     String? phone,
     bool? isActive,
+  });
+
+  /// Uploads a store icon image (`POST /stores/:storeId/upload-icon`, field `file`).
+  Future<Result<String>> uploadStoreIcon({
+    required String storeId,
+    required List<int> fileBytes,
+    required String fileName,
   });
 }

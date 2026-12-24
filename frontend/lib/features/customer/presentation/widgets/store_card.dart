@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/cache/cached_banner_image.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../domain/models/store_model.dart';
 
 /// Card widget presenting a single store for selection.
@@ -21,10 +23,11 @@ class StoreCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
+      color: context.surfaceBgColor,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
         side: BorderSide(
-          color: isSelected ? AppColors.primary : AppColors.borderSubtle,
+          color: isSelected ? AppColors.primary : context.borderSubtleColor,
           width: isSelected ? 2.0 : 1.0,
         ),
       ),
@@ -36,21 +39,13 @@ class StoreCard extends StatelessWidget {
           padding: const EdgeInsets.all(AppDimensions.spacingMd),
           child: Row(
             children: [
-              // Store Brand Avatar Fallback
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? AppColors.primary
-                      : AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
-                ),
-                child: Icon(
-                  Icons.storefront_rounded,
-                  color: isSelected ? Colors.white : AppColors.primaryDark,
-                  size: 26,
-                ),
+              // Store Brand Icon (cached) or Avatar Fallback
+              StoreIconAvatar(
+                iconUrl: store.iconUrl,
+                cacheVersion: store.updatedAt?.millisecondsSinceEpoch.toString(),
+                size: 48,
+                isSelected: isSelected,
+                isActive: store.isActive,
               ),
               const SizedBox(width: AppDimensions.spacingMd),
 
@@ -63,7 +58,7 @@ class StoreCard extends StatelessWidget {
                       store.name,
                       style: AppTextStyles.titleMedium.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                        color: context.textPrimaryColor,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -81,13 +76,37 @@ class StoreCard extends StatelessWidget {
                           child: Text(
                             store.area,
                             style: AppTextStyles.bodySmall.copyWith(
-                              color: AppColors.textSecondary,
+                              color: context.textSecondaryColor,
                               fontWeight: FontWeight.w500,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (store.distanceKm != null) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            key: Key('store_distance_badge_${store.id}'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: context.primarySoftBgColor,
+                              borderRadius: BorderRadius.circular(
+                                AppDimensions.radiusFull,
+                              ),
+                            ),
+                            child: Text(
+                              '${store.distanceKm!.toStringAsFixed(1)} km',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: context.primaryAccentTextColor,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                     if (store.address != null && store.address!.isNotEmpty) ...[
@@ -95,7 +114,7 @@ class StoreCard extends StatelessWidget {
                       Text(
                         store.address!,
                         style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.textTertiary,
+                          color: context.textTertiaryColor,
                           fontSize: 11,
                         ),
                         maxLines: 1,

@@ -25,6 +25,7 @@ abstract interface class ApiClient {
     Map<String, String>? headers,
     Map<String, dynamic>? queryParameters,
     T Function(dynamic json)? fromJson,
+    Duration? timeout,
   });
 
   Future<ApiResponse<T>> put<T>(
@@ -41,6 +42,7 @@ abstract interface class ApiClient {
     Map<String, String>? headers,
     Map<String, dynamic>? queryParameters,
     T Function(dynamic json)? fromJson,
+    Duration? timeout,
   });
 
   Future<ApiResponse<T>> delete<T>(
@@ -111,6 +113,7 @@ class DefaultApiClient implements ApiClient {
     Map<String, String>? headers,
     Map<String, dynamic>? queryParameters,
     T Function(dynamic json)? fromJson,
+    Duration? timeout,
   }) => _request<T>(
     path: path,
     method: HttpMethod.post,
@@ -118,6 +121,7 @@ class DefaultApiClient implements ApiClient {
     headers: headers,
     queryParameters: queryParameters,
     fromJson: fromJson,
+    timeout: timeout,
   );
 
   @override
@@ -143,6 +147,7 @@ class DefaultApiClient implements ApiClient {
     Map<String, String>? headers,
     Map<String, dynamic>? queryParameters,
     T Function(dynamic json)? fromJson,
+    Duration? timeout,
   }) => _request<T>(
     path: path,
     method: HttpMethod.patch,
@@ -150,6 +155,7 @@ class DefaultApiClient implements ApiClient {
     headers: headers,
     queryParameters: queryParameters,
     fromJson: fromJson,
+    timeout: timeout,
   );
 
   @override
@@ -231,6 +237,7 @@ class DefaultApiClient implements ApiClient {
     Map<String, String>? headers,
     Map<String, dynamic>? queryParameters,
     T Function(dynamic json)? fromJson,
+    Duration? timeout,
     bool isRetry = false,
   }) async {
     final uri = _buildUri(path, queryParameters);
@@ -242,7 +249,7 @@ class DefaultApiClient implements ApiClient {
       method: method,
       headers: requestHeaders,
       body: serializedBody,
-      timeout: timeout,
+      timeout: timeout ?? this.timeout,
     );
 
     if (responseData.statusCode == 401 && !isRetry && !_isAuthEndpoint(path)) {
@@ -255,6 +262,7 @@ class DefaultApiClient implements ApiClient {
           headers: headers,
           queryParameters: queryParameters,
           fromJson: fromJson,
+          timeout: timeout,
           isRetry: true,
         );
       }
@@ -393,10 +401,9 @@ class DefaultApiClient implements ApiClient {
   }
 
   Uri _buildUri(String path, Map<String, dynamic>? queryParameters) {
-    final cleanBase = baseUrl.endsWith('/')
-        ? baseUrl.substring(0, baseUrl.length - 1)
-        : baseUrl;
-    final cleanPath = path.startsWith('/') ? path : '/$path';
+    final cleanBase = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final trimmedPath = path.trim().replaceAll(RegExp(r'^/+'), '');
+    final cleanPath = trimmedPath.isEmpty ? '' : '/$trimmedPath';
     final fullUrl = '$cleanBase$cleanPath';
 
     final uri = Uri.parse(fullUrl);
@@ -551,13 +558,41 @@ class DefaultApiClient implements ApiClient {
     );
   }
 
+  String? _formatValidationDetails(dynamic rawDetails) {
+    if (rawDetails is! List || rawDetails.isEmpty) return null;
+    final parts = <String>[];
+    for (final item in rawDetails) {
+      if (item is Map<String, dynamic>) {
+        final field = (item['field'] ?? item['path'])?.toString().trim();
+        final msg = item['message']?.toString().trim();
+        if (msg != null && msg.isNotEmpty) {
+          parts.add(field != null && field.isNotEmpty ? '$field: $msg' : msg);
+        }
+      } else if (item != null && item.toString().trim().isNotEmpty) {
+        parts.add(item.toString().trim());
+      }
+    }
+    return parts.isEmpty ? null : parts.join('; ');
+  }
+
   String? _extractErrorMessage(dynamic json) {
     if (json is Map<String, dynamic>) {
-      if (json['message'] is String) return json['message'] as String;
+      final topDetails = _formatValidationDetails(json['details']);
+      if (json['message'] is String) {
+        final msg = json['message'] as String;
+        return topDetails != null ? '$msg ($topDetails)' : msg;
+      }
+      if (json['message'] is List && (json['message'] as List).isNotEmpty) {
+        return (json['message'] as List).join(', ');
+      }
       if (json['error'] is String) return json['error'] as String;
       if (json['error'] is Map<String, dynamic>) {
         final errObj = json['error'] as Map<String, dynamic>;
-        if (errObj['message'] is String) return errObj['message'] as String;
+        final errDetails = _formatValidationDetails(errObj['details']) ?? topDetails;
+        if (errObj['message'] is String) {
+          final msg = errObj['message'] as String;
+          return errDetails != null ? '$msg ($errDetails)' : msg;
+        }
       }
       if (json['errors'] is List && (json['errors'] as List).isNotEmpty) {
         return (json['errors'] as List).first.toString();

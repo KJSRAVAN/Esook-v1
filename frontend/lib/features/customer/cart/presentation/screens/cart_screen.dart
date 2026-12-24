@@ -2,6 +2,7 @@ import 'package:esouq/core/constants/app_constants.dart';
 import 'package:esouq/core/theme/app_colors.dart';
 import 'package:esouq/core/theme/app_dimensions.dart';
 import 'package:esouq/core/theme/app_text_styles.dart';
+import 'package:esouq/core/theme/app_theme.dart';
 import 'package:esouq/features/customer/cart/application/cart_notifier.dart';
 import 'package:esouq/features/customer/cart/presentation/widgets/cart_empty_state.dart';
 import 'package:esouq/features/customer/cart/presentation/widgets/cart_item_tile.dart';
@@ -103,11 +104,11 @@ class CartScreen extends StatelessWidget {
         // 1. No store selected state (and cart has no items)
         if ((storeId == null || storeId.isEmpty) && (cart == null || cart.isEmpty)) {
           return Scaffold(
-            backgroundColor: const Color(0xFFF9FAFB),
+            backgroundColor: context.scaffoldBgColor,
             appBar: AppBar(
               title: const Text('My Cart', style: TextStyle(fontWeight: FontWeight.w700)),
               centerTitle: false,
-              backgroundColor: Colors.white,
+              backgroundColor: context.surfaceBgColor,
               elevation: 0,
             ),
             body: CartEmptyState(
@@ -120,11 +121,11 @@ class CartScreen extends StatelessWidget {
         // 2. Initial loading state (no cart loaded yet)
         if (isLoading && cart == null) {
           return Scaffold(
-            backgroundColor: const Color(0xFFF9FAFB),
+            backgroundColor: context.scaffoldBgColor,
             appBar: AppBar(
               title: const Text('My Cart', style: TextStyle(fontWeight: FontWeight.w700)),
               centerTitle: false,
-              backgroundColor: Colors.white,
+              backgroundColor: context.surfaceBgColor,
               elevation: 0,
             ),
             body: const Center(
@@ -138,11 +139,11 @@ class CartScreen extends StatelessWidget {
         // 3. Initial error state (no cart loaded yet)
         if (error != null && cart == null) {
           return Scaffold(
-            backgroundColor: const Color(0xFFF9FAFB),
+            backgroundColor: context.scaffoldBgColor,
             appBar: AppBar(
               title: const Text('My Cart', style: TextStyle(fontWeight: FontWeight.w700)),
               centerTitle: false,
-              backgroundColor: Colors.white,
+              backgroundColor: context.surfaceBgColor,
               elevation: 0,
             ),
             body: Center(
@@ -197,9 +198,9 @@ class CartScreen extends StatelessWidget {
         // 4. Empty cart state
         if (cart == null || cart.isEmpty) {
           return Scaffold(
-            backgroundColor: const Color(0xFFF9FAFB),
+            backgroundColor: context.scaffoldBgColor,
             appBar: AppBar(
-              backgroundColor: Colors.white,
+              backgroundColor: context.surfaceBgColor,
               elevation: 0,
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -209,7 +210,7 @@ class CartScreen extends StatelessWidget {
                     Text(
                       effectiveStoreName,
                       style: AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
+                        color: context.textSecondaryColor,
                         fontSize: 11.5,
                       ),
                     ),
@@ -232,14 +233,17 @@ class CartScreen extends StatelessWidget {
 
         // 5. Populated cart state
         return Scaffold(
-          backgroundColor: const Color(0xFFF9FAFB),
+          backgroundColor: context.scaffoldBgColor,
           appBar: AppBar(
-            backgroundColor: Colors.white,
+            backgroundColor: context.surfaceBgColor,
             elevation: 0,
             leading: onExploreMarket != null
                 ? IconButton(
                     key: const Key('cart_continue_shopping_button'),
-                    icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
+                    icon: Icon(
+                      Icons.arrow_back_rounded,
+                      color: context.textPrimaryColor,
+                    ),
                     tooltip: 'Continue Shopping',
                     onPressed: onExploreMarket,
                   )
@@ -254,7 +258,7 @@ class CartScreen extends StatelessWidget {
                 Text(
                   '${effectiveStoreName ?? cart.store.name}${storeArea != null ? ' • $storeArea' : ''}',
                   style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.textSecondaryColor,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
                   ),
@@ -305,22 +309,22 @@ class CartScreen extends StatelessWidget {
                         vertical: 8.0,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: context.surfaceBgColor,
                         borderRadius: BorderRadius.circular(10.0),
-                        border: Border.all(color: const Color(0xFFE5E7EB)),
+                        border: Border.all(color: context.borderSubtleColor),
                       ),
                       child: Row(
                         children: [
                           Container(
                             padding: const EdgeInsets.all(6.0),
                             decoration: BoxDecoration(
-                              color: AppColors.primaryLight,
+                              color: context.primarySoftBgColor,
                               borderRadius: BorderRadius.circular(6.0),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.storefront_rounded,
                               size: 16.0,
-                              color: AppColors.primaryDark,
+                              color: context.primaryAccentTextColor,
                             ),
                           ),
                           const SizedBox(width: 10.0),
@@ -333,13 +337,14 @@ class CartScreen extends StatelessWidget {
                                   style: AppTextStyles.bodyMedium.copyWith(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 13.0,
+                                    color: context.textPrimaryColor,
                                   ),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 Text(
                                   'Delivery & Store Pickup Available',
                                   style: AppTextStyles.bodySmall.copyWith(
-                                    color: AppColors.textSecondary,
+                                    color: context.textSecondaryColor,
                                     fontSize: 11.0,
                                   ),
                                 ),
@@ -549,6 +554,7 @@ class CartScreen extends StatelessWidget {
                 storeId: storeId,
                 storeName: effectiveStoreName ?? cart.store.name,
                 orderRepository: repo,
+                addressRepository: CustomerScope.addressRepositoryOf(context),
                 currency: currency,
                 onOrderSuccess: (order) async {
                   await cartNotifier.clear();

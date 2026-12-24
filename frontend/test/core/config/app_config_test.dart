@@ -18,7 +18,11 @@ void main() {
         expect(config.isStaging, isFalse);
         expect(
           config.apiBaseUrl,
-          equals('https://esook-production.onrender.com'),
+          equals('https://api.esouqstore.com/'),
+        );
+        expect(
+          config.normalizedApiBaseUrl,
+          equals('https://api.esouqstore.com'),
         );
       },
     );
@@ -45,11 +49,10 @@ void main() {
     });
 
     test(
-      'DefaultApiClient using AppConfig defaults produces Render URL without /api',
+      'DefaultApiClient using AppConfig defaults normalizes trailing slashes and forms paths cleanly',
       () async {
         final config = AppConfig.fromEnvironment();
-        expect(config.apiBaseUrl.endsWith('/api'), isFalse);
-        expect(config.apiBaseUrl.endsWith('/'), isFalse);
+        expect(config.apiBaseUrl, equals('https://api.esouqstore.com/'));
 
         final mockTransport = _MockTransport();
         final client = DefaultApiClient(
@@ -60,15 +63,26 @@ void main() {
         await client.get<dynamic>('/cart');
         expect(
           mockTransport.lastUri.toString(),
-          equals('https://esook-production.onrender.com/cart'),
+          equals('https://api.esouqstore.com/cart'),
         );
 
         await client.get<dynamic>('/stores/store-123/items');
         expect(
           mockTransport.lastUri.toString(),
           equals(
-            'https://esook-production.onrender.com/stores/store-123/items',
+            'https://api.esouqstore.com/stores/store-123/items',
           ),
+        );
+
+        // Multiple trailing and leading slashes should not produce duplicate slashes
+        final slashClient = DefaultApiClient(
+          baseUrl: 'https://api.esouqstore.com///',
+          transport: mockTransport,
+        );
+        await slashClient.post<dynamic>('///users/me/fcm-token');
+        expect(
+          mockTransport.lastUri.toString(),
+          equals('https://api.esouqstore.com/users/me/fcm-token'),
         );
       },
     );

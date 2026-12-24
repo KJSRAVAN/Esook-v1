@@ -56,7 +56,9 @@ class AuthErrorBanner extends StatelessWidget {
             ? f.message
             : 'Too many attempts. Please wait a moment before trying again.',
       NetworkFailure() =>
-        'Network connection error. Please check your internet connection and try again.',
+        f.message.toLowerCase().contains('timed out')
+            ? 'Request timed out. The server took too long to respond. Please try again.'
+            : 'Network connection error. Please check your internet connection and try again.',
       ServerFailure() =>
         f.message.isNotEmpty
             ? f.message

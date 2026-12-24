@@ -4,19 +4,24 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/uuid_helper.dart';
 import '../../cart/domain/cart_model.dart';
+import '../../domain/models/customer_address_model.dart';
 import '../../domain/models/order_item_model.dart';
 import '../../domain/models/order_model.dart';
+import '../../domain/repositories/customer_address_repository.dart';
 import '../../domain/repositories/order_repository.dart';
+import 'customer_scope.dart';
 
 /// Interactive checkout bottom sheet allowing customers to review their cart,
-/// select fulfillment, provide delivery details, and place their order.
+/// select fulfillment, choose or save delivery addresses, and place their order.
 class CheckoutBottomSheet extends StatefulWidget {
   final CartModel cart;
   final String? storeId;
   final String? storeName;
   final OrderRepository orderRepository;
+  final CustomerAddressRepository? addressRepository;
   final String currency;
   final ValueChanged<OrderModel>? onOrderSuccess;
 
@@ -26,6 +31,7 @@ class CheckoutBottomSheet extends StatefulWidget {
     this.storeId,
     this.storeName,
     required this.orderRepository,
+    this.addressRepository,
     this.currency = AppConstants.defaultCurrency,
     this.onOrderSuccess,
   });
@@ -36,9 +42,12 @@ class CheckoutBottomSheet extends StatefulWidget {
     String? storeId,
     String? storeName,
     required OrderRepository orderRepository,
+    CustomerAddressRepository? addressRepository,
     String currency = AppConstants.defaultCurrency,
     ValueChanged<OrderModel>? onOrderSuccess,
   }) {
+    final effectiveAddressRepo =
+        addressRepository ?? CustomerScope.addressRepositoryOf(context);
     return showModalBottomSheet<OrderModel>(
       context: context,
       isScrollControlled: true,
@@ -48,6 +57,7 @@ class CheckoutBottomSheet extends StatefulWidget {
         storeId: storeId,
         storeName: storeName,
         orderRepository: orderRepository,
+        addressRepository: effectiveAddressRepo,
         currency: currency,
         onOrderSuccess: onOrderSuccess,
       ),
@@ -73,11 +83,53 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
   final _customPointsController = TextEditingController();
   int? _customPointsToRedeem;
 
+  CustomerAddressRepository? _resolvedAddressRepo;
+  bool _addressesInitialized = false;
+  bool _isLoadingAddresses = false;
+  List<CustomerAddressModel> _savedAddresses = const [];
+  String? _selectedSavedAddressId;
+  bool _saveThisAddress = false;
+  String _saveAddressLabel = 'Home';
+
   @override
   void initState() {
     super.initState();
     _idempotencyKey = UuidHelper.generateV4();
     _loadPointsInfo();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_addressesInitialized) {
+      _addressesInitialized = true;
+      _resolvedAddressRepo =
+          widget.addressRepository ?? CustomerScope.addressRepositoryOf(context);
+      if (_resolvedAddressRepo != null) {
+        _loadSavedAddresses();
+      }
+    }
+  }
+
+  Future<void> _loadSavedAddresses() async {
+    final repo = _resolvedAddressRepo;
+    if (repo == null) return;
+
+    setState(() => _isLoadingAddresses = true);
+    final res = await repo.getAddresses();
+    if (!mounted) return;
+
+    final list = res.isSuccess ? (res.dataOrNull ?? const []) : const <CustomerAddressModel>[];
+    setState(() {
+      _isLoadingAddresses = false;
+      _savedAddresses = list;
+      if (_addressController.text.trim().isEmpty && list.isNotEmpty) {
+        final preferred = list.first;
+        _selectedSavedAddressId = preferred.id;
+        _addressController.text = preferred.address;
+        _saveThisAddress = false;
+      }
+    });
   }
 
   String get _effectiveStoreId {
@@ -213,13 +265,15 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
         )
         .toList();
 
+    final deliveryAddr = _fulfillment == FulfillmentType.delivery
+        ? _addressController.text.trim()
+        : null;
+
     final result = await widget.orderRepository.createOrder(
       storeId: targetStoreId,
       fulfillment: _fulfillment,
       paymentMethod: _paymentMethod,
-      deliveryAddress: _fulfillment == FulfillmentType.delivery
-          ? _addressController.text.trim()
-          : null,
+      deliveryAddress: deliveryAddr,
       redeemPoints: _usePoints && _pointsToRedeem > 0 ? _pointsToRedeem : null,
       notes: _notesController.text.trim().isNotEmpty
           ? _notesController.text.trim()
@@ -230,21 +284,37 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
 
     if (!mounted) return;
 
-    result.fold(
-      onSuccess: (order) {
-        setState(() {
-          _isSubmitting = false;
-        });
-        widget.onOrderSuccess?.call(order);
-        Navigator.of(context).pop(order);
-      },
-      onFailure: (failure) {
-        setState(() {
-          _isSubmitting = false;
-          _errorMessage = failure.message;
-        });
-      },
-    );
+    if (result.isSuccess) {
+      final order = result.dataOrNull!;
+      final addrRepo = _resolvedAddressRepo;
+      if (addrRepo != null &&
+          _fulfillment == FulfillmentType.delivery &&
+          _saveThisAddress &&
+          _selectedSavedAddressId == null &&
+          deliveryAddr != null &&
+          deliveryAddr.isNotEmpty) {
+        try {
+          await addrRepo.createAddress(
+            label: _saveAddressLabel,
+            address: deliveryAddr,
+          );
+        } catch (_) {
+          // Order already placed; do not block order completion if address save fails.
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+      });
+      widget.onOrderSuccess?.call(order);
+      Navigator.of(context).pop(order);
+    } else {
+      final failure = result.failureOrNull!;
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage = failure.message;
+      });
+    }
   }
 
   @override
@@ -255,9 +325,9 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
 
     return Container(
       constraints: BoxConstraints(maxHeight: mediaQuery.size.height * 0.9),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(
+      decoration: BoxDecoration(
+        color: context.surfaceBgColor,
+        borderRadius: const BorderRadius.vertical(
           top: Radius.circular(AppDimensions.radiusXl),
         ),
       ),
@@ -468,13 +538,118 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
                           'Delivery Address',
                           style: AppTextStyles.titleMedium.copyWith(
                             fontWeight: FontWeight.w700,
+                            color: context.textPrimaryColor,
                           ),
                         ),
                         const SizedBox(height: AppDimensions.spacingXs),
+                        if (_isLoadingAddresses)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8.0),
+                            child: Row(
+                              children: [
+                                const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Loading saved addresses...',
+                                  style: AppTextStyles.bodySmall.copyWith(
+                                    color: context.textSecondaryColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (_savedAddresses.isNotEmpty) ...[
+                          Wrap(
+                            spacing: AppDimensions.spacingSm,
+                            runSpacing: AppDimensions.spacingXs,
+                            children: [
+                              ..._savedAddresses.map((addr) {
+                                final selected = _selectedSavedAddressId == addr.id;
+                                return ChoiceChip(
+                                  key: Key('checkout_saved_address_chip_${addr.id}'),
+                                  avatar: Icon(
+                                    CustomerAddressModel.iconForLabel(addr.label),
+                                    size: 16,
+                                    color: selected
+                                        ? Colors.white
+                                        : context.primaryAccentTextColor,
+                                  ),
+                                  label: Text(
+                                    addr.isDefault
+                                        ? '${addr.label} (Default)'
+                                        : addr.label,
+                                  ),
+                                  selected: selected,
+                                  selectedColor: AppColors.primary,
+                                  labelStyle: TextStyle(
+                                    color: selected
+                                        ? Colors.white
+                                        : context.textPrimaryColor,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 12,
+                                  ),
+                                  onSelected: _isSubmitting
+                                      ? null
+                                      : (_) {
+                                          setState(() {
+                                            _selectedSavedAddressId = addr.id;
+                                            _addressController.text = addr.address;
+                                            _saveThisAddress = false;
+                                          });
+                                        },
+                                );
+                              }),
+                              ChoiceChip(
+                                key: const Key('checkout_new_address_chip'),
+                                avatar: Icon(
+                                  Icons.add_location_alt_outlined,
+                                  size: 16,
+                                  color: _selectedSavedAddressId == null
+                                      ? Colors.white
+                                      : context.primaryAccentTextColor,
+                                ),
+                                label: const Text('New address'),
+                                selected: _selectedSavedAddressId == null,
+                                selectedColor: AppColors.primary,
+                                labelStyle: TextStyle(
+                                  color: _selectedSavedAddressId == null
+                                      ? Colors.white
+                                      : context.textPrimaryColor,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                ),
+                                onSelected: _isSubmitting
+                                    ? null
+                                    : (_) {
+                                        setState(() {
+                                          _selectedSavedAddressId = null;
+                                          _addressController.clear();
+                                        });
+                                      },
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppDimensions.spacingSm),
+                        ],
                         TextFormField(
                           key: const Key('checkout_delivery_address_input'),
                           controller: _addressController,
                           enabled: !_isSubmitting,
+                          onChanged: (value) {
+                            if (_selectedSavedAddressId != null) {
+                              final matched = _savedAddresses.where(
+                                (a) => a.id == _selectedSavedAddressId,
+                              );
+                              if (matched.isEmpty ||
+                                  matched.first.address.trim() != value.trim()) {
+                                setState(() => _selectedSavedAddressId = null);
+                              }
+                            }
+                          },
                           decoration: const InputDecoration(
                             hintText: 'e.g. Building 4B, King Fahd Rd, Riyadh',
                             prefixIcon: Icon(
@@ -491,6 +666,59 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
                             return null;
                           },
                         ),
+                        if (_resolvedAddressRepo != null &&
+                            _selectedSavedAddressId == null) ...[
+                          const SizedBox(height: AppDimensions.spacingXs),
+                          Material(
+                            type: MaterialType.transparency,
+                            child: CheckboxListTile(
+                              key: const Key('checkout_save_address_checkbox'),
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              activeColor: AppColors.primary,
+                              title: Text(
+                                'Save this address',
+                                style: AppTextStyles.bodySmall.copyWith(
+                                  color: context.textPrimaryColor,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              value: _saveThisAddress,
+                              onChanged: _isSubmitting
+                                  ? null
+                                  : (val) => setState(
+                                      () => _saveThisAddress = val ?? false,
+                                    ),
+                            ),
+                          ),
+                          if (_saveThisAddress)
+                            Wrap(
+                              spacing: AppDimensions.spacingSm,
+                              runSpacing: AppDimensions.spacingXs,
+                              children: kAddressLabels.map((label) {
+                                final selected = _saveAddressLabel == label;
+                                return ChoiceChip(
+                                  key: Key('checkout_save_label_$label'),
+                                  label: Text(label),
+                                  selected: selected,
+                                  selectedColor: AppColors.primary,
+                                  labelStyle: TextStyle(
+                                    color: selected
+                                        ? Colors.white
+                                        : context.textPrimaryColor,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 12,
+                                  ),
+                                  onSelected: _isSubmitting
+                                      ? null
+                                      : (_) => setState(
+                                          () => _saveAddressLabel = label,
+                                        ),
+                                );
+                              }).toList(),
+                            ),
+                        ],
                         const SizedBox(height: AppDimensions.spacingLg),
                       ],
 

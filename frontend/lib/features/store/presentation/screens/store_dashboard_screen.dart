@@ -1,10 +1,24 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/cache/banner_image_cache.dart';
+import '../../../../core/cache/cached_banner_image.dart';
+import '../../../../core/config/app_config.dart';
+import '../../../../core/constants/storage_keys.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../../core/storage/flutter_secure_storage_impl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/file_picker/image_file_picker.dart';
+import '../../../../core/utils/file_picker/image_upload_helper.dart';
+import '../../../banners/data/repositories/banner_repository_impl.dart';
+import '../../../banners/domain/repositories/banner_repository.dart';
+import '../../../banners/presentation/screens/banner_management_screen.dart';
+import '../../../banners/presentation/widgets/banner_carousel.dart';
+import '../../../customer/data/repositories/store_repository_impl.dart';
 import '../../../customer/domain/models/order_model.dart';
 import '../../../customer/domain/models/product_model.dart';
+import '../../../customer/domain/models/store_model.dart';
 import '../../domain/repositories/store_orders_repository.dart';
 import '../../domain/repositories/store_products_repository.dart';
 import '../widgets/store_scope.dart';
@@ -14,6 +28,8 @@ class StoreDashboardScreen extends StatefulWidget {
   final String? storeId;
   final StoreOrdersRepository? ordersRepository;
   final StoreProductsRepository? productsRepository;
+  final BannerRepository? bannerRepository;
+  final Future<SelectedImageFile?> Function()? onPickIconFile;
   final ValueChanged<int>? onNavigateTab;
 
   const StoreDashboardScreen({
@@ -21,6 +37,8 @@ class StoreDashboardScreen extends StatefulWidget {
     this.storeId,
     this.ordersRepository,
     this.productsRepository,
+    this.bannerRepository,
+    this.onPickIconFile,
     this.onNavigateTab,
   });
 
@@ -30,8 +48,11 @@ class StoreDashboardScreen extends StatefulWidget {
 
 class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
   bool _isLoading = true;
+  bool _isUploadingIcon = false;
+  int _bannerRefreshVersion = 0;
   String? _errorMessage;
 
+  StoreModel? _storeInfo;
   List<OrderModel> _orders = const [];
   List<ProductModel> _products = const [];
 
@@ -65,13 +86,18 @@ class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
       _errorMessage = null;
     });
 
+    final apiClient = StoreScope.apiClientOf(context);
     final ordersFuture = _ordersRepo.getStoreOrders(
       storeId: storeId,
       limit: 100,
     );
     final productsFuture = _productsRepo.getStoreProducts(storeId);
+    final storeFuture = apiClient != null
+        ? StoreRepositoryImpl(apiClient: apiClient).getStoreById(storeId)
+        : null;
 
     final results = await Future.wait([ordersFuture, productsFuture]);
+    final storeResult = storeFuture != null ? await storeFuture : null;
     final ordersRes = results[0] as dynamic;
     final productsRes = results[1] as dynamic;
 
@@ -81,6 +107,10 @@ class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
       setState(() {
         _orders = ordersRes.dataOrNull ?? [];
         _products = productsRes.dataOrNull ?? [];
+        if (storeResult != null && storeResult.isSuccess) {
+          _storeInfo = storeResult.dataOrNull;
+        }
+        _bannerRefreshVersion++;
         _isLoading = false;
       });
     } else {
@@ -188,6 +218,9 @@ class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
         .length;
     final availableProductsCount = _products.where((p) => p.isAvailable).length;
 
+    final effectiveClient = _resolveApiClient();
+    final storeId = _effectiveStoreId;
+
     return RefreshIndicator(
       onRefresh: _loadDashboardData,
       child: SingleChildScrollView(
@@ -196,6 +229,18 @@ class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (storeId != null && storeId.isNotEmpty)
+              BannerCarousel(
+                key: Key('store_dashboard_banners_$storeId'),
+                storeId: storeId,
+                bannerRepository:
+                    widget.bannerRepository ??
+                    StoreScope.bannerRepositoryOf(context),
+                refreshVersion: _bannerRefreshVersion,
+                height: 120,
+                padding: const EdgeInsets.only(bottom: AppDimensions.spacingMd),
+              ),
+
             // Store Status Banner
             Card(
               color: AppColors.surface,
@@ -203,20 +248,11 @@ class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
                 padding: const EdgeInsets.all(AppDimensions.spacingMd),
                 child: Row(
                   children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryLight,
-                        borderRadius: BorderRadius.circular(
-                          AppDimensions.radiusSm,
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.storefront_rounded,
-                        color: AppColors.primary,
-                        size: 24,
-                      ),
+                    StoreIconAvatar(
+                      iconUrl: _storeInfo?.iconUrl,
+                      cacheVersion: _storeInfo?.updatedAt?.millisecondsSinceEpoch
+                          .toString(),
+                      size: 44,
                     ),
                     const SizedBox(width: AppDimensions.spacingMd),
                     Expanded(
@@ -224,10 +260,12 @@ class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            _orders.isNotEmpty &&
-                                    _orders.first.storeName != null
-                                ? _orders.first.storeName!
-                                : 'Assigned Store',
+                            _storeInfo?.name.isNotEmpty == true
+                                ? _storeInfo!.name
+                                : (_orders.isNotEmpty &&
+                                          _orders.first.storeName != null
+                                      ? _orders.first.storeName!
+                                      : 'Assigned Store'),
                             style: AppTextStyles.titleMedium.copyWith(
                               fontWeight: FontWeight.w700,
                             ),
@@ -413,6 +451,65 @@ class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => widget.onNavigateTab?.call(3),
                   ),
+                  if (isManager && storeId != null && storeId.isNotEmpty) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      key: const Key('store_upload_icon_tile'),
+                      leading: _isUploadingIcon
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(
+                              Icons.add_a_photo_outlined,
+                              color: AppColors.primaryDark,
+                            ),
+                      title: Text(
+                        _isUploadingIcon
+                            ? 'Uploading Store Icon...'
+                            : 'Store Brand Icon',
+                      ),
+                      subtitle: const Text(
+                        'Upload JPEG, PNG, or WebP store icon (max 5 MB)',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: _isUploadingIcon
+                          ? null
+                          : () => _handleUploadStoreIcon(storeId),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      key: const Key('store_manage_banners_tile'),
+                      leading: const Icon(
+                        Icons.view_carousel_outlined,
+                        color: Color(0xFFD97706),
+                      ),
+                      title: const Text('Store Banners'),
+                      subtitle: const Text(
+                        'Upload, schedule, and manage banners for this store',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => BannerManagementScreen(
+                              storeId: storeId,
+                              title: 'Store Banners',
+                              bannerRepository:
+                                  widget.bannerRepository ??
+                                  BannerRepositoryImpl(
+                                    apiClient: effectiveClient,
+                                  ),
+                            ),
+                          ),
+                        );
+                        if (mounted) {
+                          setState(() => _bannerRefreshVersion++);
+                        }
+                      },
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -420,6 +517,79 @@ class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
         ),
       ),
     );
+  }
+
+  ApiClient _resolveApiClient() {
+    final scoped = StoreScope.apiClientOf(context);
+    if (scoped != null) return scoped;
+    final config = AppConfig.fromEnvironment();
+    const storage = FlutterSecureStorageImpl();
+    return DefaultApiClient(
+      baseUrl: config.apiBaseUrl,
+      tokenProvider: () => storage.read(key: StorageKeys.authToken),
+      secureStorage: storage,
+      timeout: config.connectTimeout,
+    );
+  }
+
+  Future<void> _handleUploadStoreIcon(String storeId) async {
+    SelectedImageFile? picked;
+    try {
+      picked = widget.onPickIconFile != null
+          ? await widget.onPickIconFile!()
+          : await pickImageFile();
+    } on FormatException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message), backgroundColor: AppColors.error),
+      );
+      return;
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to pick icon: $e'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
+    if (picked == null || !mounted) return;
+
+    setState(() => _isUploadingIcon = true);
+    final result = await ImageUploadHelper.uploadImage(
+      apiClient: _resolveApiClient(),
+      endpoint: '/stores/$storeId/upload-icon',
+      fileBytes: picked.bytes,
+      fileName: picked.name,
+      responseKeys: const ['iconUrl', 'icon_url', 'imageUrl', 'url'],
+    );
+    if (!mounted) return;
+
+    setState(() => _isUploadingIcon = false);
+    if (result.isSuccess) {
+      if (_storeInfo?.iconUrl != null) {
+        await BannerImageCache.instance.invalidate(_storeInfo!.iconUrl!);
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Store icon updated successfully.'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+      _loadDashboardData();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result.failureOrNull?.message ?? 'Failed to upload store icon',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
   }
 
   Widget _buildStatCard({

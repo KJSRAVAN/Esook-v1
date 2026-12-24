@@ -4,6 +4,8 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../application/wishlist_notifier.dart';
 import '../../cart/application/cart_notifier.dart';
 import '../../domain/models/product_model.dart';
 import 'customer_scope.dart';
@@ -12,12 +14,14 @@ import 'customer_scope.dart';
 class ProductDetailSheet extends StatefulWidget {
   final ProductModel product;
   final CartNotifier? cartNotifier;
+  final WishlistNotifier? wishlistNotifier;
   final String currency;
 
   const ProductDetailSheet({
     super.key,
     required this.product,
     this.cartNotifier,
+    this.wishlistNotifier,
     this.currency = AppConstants.defaultCurrency,
   });
 
@@ -26,10 +30,13 @@ class ProductDetailSheet extends StatefulWidget {
     BuildContext context, {
     required ProductModel product,
     CartNotifier? cartNotifier,
+    WishlistNotifier? wishlistNotifier,
     String currency = AppConstants.defaultCurrency,
   }) {
     final effectiveCartNotifier =
         cartNotifier ?? CustomerScope.maybeOf(context)?.cartNotifier;
+    final effectiveWishlistNotifier =
+        wishlistNotifier ?? CustomerScope.wishlistNotifierOf(context);
 
     return showModalBottomSheet<void>(
       context: context,
@@ -38,6 +45,7 @@ class ProductDetailSheet extends StatefulWidget {
       builder: (ctx) => ProductDetailSheet(
         product: product,
         cartNotifier: effectiveCartNotifier,
+        wishlistNotifier: effectiveWishlistNotifier,
         currency: currency,
       ),
     );
@@ -60,13 +68,15 @@ class _ProductDetailSheetState extends State<ProductDetailSheet> {
     final mediaQuery = MediaQuery.of(context);
     final effectiveCartNotifier =
         cartNotifier ?? CustomerScope.maybeOf(context)?.cartNotifier;
+    final effectiveWishlistNotifier =
+        widget.wishlistNotifier ?? CustomerScope.wishlistNotifierOf(context);
 
     return Container(
       key: const Key('product_detail_sheet'),
       constraints: BoxConstraints(maxHeight: mediaQuery.size.height * 0.88),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(
+      decoration: BoxDecoration(
+        color: context.surfaceBgColor,
+        borderRadius: const BorderRadius.vertical(
           top: Radius.circular(AppDimensions.radiusXl),
         ),
       ),
@@ -117,7 +127,7 @@ class _ProductDetailSheetState extends State<ProductDetailSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Product Image Area
-                    _buildImageArea(),
+                    _buildImageArea(context, effectiveWishlistNotifier),
 
                     const SizedBox(height: AppDimensions.spacingMd),
 
@@ -132,16 +142,18 @@ class _ProductDetailSheetState extends State<ProductDetailSheet> {
                               vertical: 4.0,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.background,
+                              color: context.scaffoldBgColor,
                               borderRadius: BorderRadius.circular(
                                 AppDimensions.radiusSm,
                               ),
-                              border: Border.all(color: AppColors.borderSubtle),
+                              border: Border.all(
+                                color: context.borderSubtleColor,
+                              ),
                             ),
                             child: Text(
                               product.category!,
                               style: AppTextStyles.bodySmall.copyWith(
-                                color: AppColors.textSecondary,
+                                color: context.textSecondaryColor,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -159,7 +171,7 @@ class _ProductDetailSheetState extends State<ProductDetailSheet> {
                       product.name,
                       style: AppTextStyles.headlineSmall.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                        color: context.textPrimaryColor,
                       ),
                     ),
 
@@ -251,10 +263,13 @@ class _ProductDetailSheetState extends State<ProductDetailSheet> {
             // Bottom Action Area (Cart Integration)
             Container(
               padding: const EdgeInsets.all(AppDimensions.spacingMd),
-              decoration: const BoxDecoration(
-                color: AppColors.surface,
+              decoration: BoxDecoration(
+                color: context.surfaceBgColor,
                 border: Border(
-                  top: BorderSide(color: AppColors.borderSubtle, width: 1.0),
+                  top: BorderSide(
+                    color: context.borderSubtleColor,
+                    width: 1.0,
+                  ),
                 ),
               ),
               child: _buildBottomActionBar(context, effectiveCartNotifier),
@@ -265,14 +280,17 @@ class _ProductDetailSheetState extends State<ProductDetailSheet> {
     );
   }
 
-  Widget _buildImageArea() {
+  Widget _buildImageArea(
+    BuildContext context,
+    WishlistNotifier? wishlistNotifier,
+  ) {
     return Container(
       height: 200,
       width: double.infinity,
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: context.scaffoldBgColor,
         borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-        border: Border.all(color: AppColors.borderSubtle),
+        border: Border.all(color: context.borderSubtleColor),
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -396,17 +414,51 @@ class _ProductDetailSheetState extends State<ProductDetailSheet> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: context.surfaceBgColor,
                     borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
                   ),
                   child: Text(
                     'Unavailable',
                     style: AppTextStyles.bodyMedium.copyWith(
-                      color: AppColors.textSecondary,
+                      color: context.textSecondaryColor,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
+              ),
+            ),
+
+          if (wishlistNotifier != null)
+            Positioned(
+              bottom: AppDimensions.spacingSm,
+              right: AppDimensions.spacingSm,
+              child: ListenableBuilder(
+                listenable: wishlistNotifier,
+                builder: (ctx, _) {
+                  final isWishlisted = wishlistNotifier.contains(product.id);
+                  return Material(
+                    color: ctx.surfaceBgColor.withValues(alpha: 0.92),
+                    shape: const CircleBorder(),
+                    elevation: 2,
+                    child: InkWell(
+                      key: Key('detail_wishlist_toggle_${product.id}'),
+                      onTap: () => wishlistNotifier.toggle(product),
+                      customBorder: const CircleBorder(),
+                      child: Padding(
+                        padding: const EdgeInsets.all(8.0),
+                        child: Icon(
+                          isWishlisted
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          size: 20,
+                          color: isWishlisted
+                              ? const Color(0xFFEF4444)
+                              : ctx.textSecondaryColor,
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
         ],

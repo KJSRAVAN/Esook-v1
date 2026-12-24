@@ -432,7 +432,7 @@ void main() {
     });
 
     test(
-      'getCurrentUser calls /auth/me with Authorization Bearer header',
+      'getCurrentUser calls /users/me with Authorization Bearer header',
       () async {
         await mockStorage.write(
           key: StorageKeys.authToken,
@@ -446,7 +446,7 @@ void main() {
 
         expect(result.isSuccess, isTrue);
         expect(result.dataOrNull?.fullName, equals('Ahmed Al-Salem'));
-        expect(mockTransport.lastUri?.path, equals('/api/auth/me'));
+        expect(mockTransport.lastUri?.path, equals('/api/users/me'));
         expect(
           mockTransport.lastHeaders?['Authorization'],
           equals('Bearer active_token_555'),

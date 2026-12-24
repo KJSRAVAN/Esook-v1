@@ -5,6 +5,7 @@ import 'package:esouq/features/admin/domain/models/admin_store_model.dart';
 import 'package:esouq/features/admin/domain/repositories/admin_stores_repository.dart';
 import 'package:esouq/features/admin/presentation/widgets/create_store_dialog.dart';
 import 'package:esouq/features/admin/presentation/widgets/edit_store_dialog.dart';
+import 'package:esouq/features/admin/presentation/widgets/store_area_dropdown_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,6 +24,7 @@ class FakeAdminStoresRepository implements AdminStoresRepository {
   String? lastUpdatedAddress;
   String? lastUpdatedPhone;
   bool? lastUpdatedIsActive;
+  String? lastCreatedAreaName;
 
   Result<List<AdminAreaModel>> areasResult = Result.success(
     const [
@@ -33,6 +35,15 @@ class FakeAdminStoresRepository implements AdminStoresRepository {
 
   @override
   Future<Result<List<AdminAreaModel>>> getAreas() async => areasResult;
+
+  @override
+  Future<Result<AdminAreaModel>> createArea({required String name}) async {
+    lastCreatedAreaName = name;
+    final clean = name.trim();
+    return Result.success(
+      AdminAreaModel(id: 'area-created-${clean.toLowerCase()}', name: clean),
+    );
+  }
 
   Result<AdminStoreModel> createResult = Result.success(
     const AdminStoreModel(id: 'new-store-1', name: 'New Store'),
@@ -433,6 +444,92 @@ void main() {
       expect(submitRect.right, lessThanOrEqualTo(dialogRect.right));
       expect(submitRect.left, greaterThan(cancelRect.right));
     });
+
+    testWidgets(
+      'lists all predefined Saudi cities and creates new city area via POST /stores/areas on submit',
+      (tester) async {
+        setupViewport(tester);
+        await tester.pumpWidget(
+          buildTestableWidget(
+            CreateStoreDialog(storesRepository: repository),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(kPredefinedSaudiCities.length, 17);
+
+        await tester.enterText(
+          find.byKey(const Key('store_name_field')),
+          'Al Khobar Express',
+        );
+
+        await tester.tap(find.byKey(const Key('store_area_dropdown')));
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
+          find.text('Al Khobar'),
+          100,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.tap(find.text('Al Khobar').hitTestable());
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('submit_store_button')));
+        await tester.pumpAndSettle();
+
+        expect(repository.lastCreatedAreaName, 'Al Khobar');
+        expect(repository.lastCreatedAreaId, 'area-created-al khobar');
+        expect(repository.lastCreatedName, 'Al Khobar Express');
+      },
+    );
+
+    testWidgets(
+      'supports manual city/area entry, validates empty input, and sends created areaId',
+      (tester) async {
+        setupViewport(tester);
+        await tester.pumpWidget(
+          buildTestableWidget(
+            CreateStoreDialog(storesRepository: repository),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('store_name_field')),
+          'Qassim Mart',
+        );
+
+        await tester.tap(find.byKey(const Key('store_area_dropdown')));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Other (Enter manually)'),
+          150,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.ensureVisible(find.text('Other (Enter manually)').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Other (Enter manually)').last);
+        await tester.pumpAndSettle();
+
+        // Empty manual field fails validation
+        await tester.tap(find.byKey(const Key('submit_store_button')));
+        await tester.pumpAndSettle();
+        expect(find.text('Please enter a city or area name'), findsOneWidget);
+        expect(repository.lastCreatedName, isNull);
+
+        // Valid manual city name creates area and submits store
+        await tester.enterText(
+          find.byKey(const Key('store_manual_area_field')),
+          'Buraydah',
+        );
+        await tester.tap(find.byKey(const Key('submit_store_button')));
+        await tester.pumpAndSettle();
+
+        expect(repository.lastCreatedAreaName, 'Buraydah');
+        expect(repository.lastCreatedAreaId, 'area-created-buraydah');
+        expect(repository.lastCreatedName, 'Qassim Mart');
+      },
+    );
   });
 
   group('EditStoreDialog', () {
@@ -515,6 +612,49 @@ void main() {
       expect(repository.lastUpdatedStoreId, 'store-1');
       expect(repository.lastUpdatedAreaId, _liveJeddahId);
       expect(repository.lastUpdatedAreaId, isNot('Jeddah'));
+    });
+
+    testWidgets('supports manual area entry in EditStoreDialog', (tester) async {
+      setupViewport(tester);
+      const existingStore = AdminStoreModel(
+        id: 'store-1',
+        name: 'Branch 1',
+        area: 'Riyadh',
+        areaId: _liveRiyadhId,
+        isActive: true,
+      );
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          EditStoreDialog(
+            store: existingStore,
+            storesRepository: repository,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('edit_store_area_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Other (Enter manually)'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.ensureVisible(find.text('Other (Enter manually)').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Other (Enter manually)').last);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('edit_store_manual_area_field')),
+        'Al-Kharj',
+      );
+      await tester.tap(find.byKey(const Key('submit_edit_store_button')));
+      await tester.pumpAndSettle();
+
+      expect(repository.lastCreatedAreaName, 'Al-Kharj');
+      expect(repository.lastUpdatedAreaId, 'area-created-al-kharj');
     });
 
     testWidgets('changing Jeddah -> Riyadh sends Riyadh CUID', (tester) async {

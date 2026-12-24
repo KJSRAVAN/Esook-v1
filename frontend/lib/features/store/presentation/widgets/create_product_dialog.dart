@@ -145,9 +145,20 @@ class _CreateProductDialogState extends State<CreateProductDialog> {
   Future<void> _handleImageUpload() async {
     setState(() => _imageUploadError = null);
 
-    final picked = widget.onPickImage != null
-        ? await widget.onPickImage!()
-        : await pickImageFile();
+    SelectedImageFile? picked;
+    try {
+      picked = widget.onPickImage != null
+          ? await widget.onPickImage!()
+          : await pickImageFile();
+    } on FormatException catch (e) {
+      if (!mounted) return;
+      setState(() => _imageUploadError = e.message);
+      return;
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _imageUploadError = 'Failed to select image: $e');
+      return;
+    }
     if (picked == null || !mounted) return;
 
     const maxBytes = 5 * 1024 * 1024; // 5 MB

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:esouq/core/error/failures.dart';
+import 'package:esouq/core/utils/file_picker/csv_file_picker.dart';
 import 'package:esouq/core/utils/result.dart';
 import 'package:esouq/features/admin/presentation/widgets/admin_csv_import_dialog.dart';
 import 'package:esouq/features/store/domain/models/csv_import_result_model.dart';
@@ -214,5 +215,117 @@ void main() {
       expect(find.text('Bulk Import Products (CSV)'), findsOneWidget);
       expect(find.byKey(const Key('csv_import_submit_btn')), findsOneWidget);
     });
+
+    testWidgets('clicking Browse / Input CSV invokes pickCsvFile and populates selected CSV', (tester) async {
+      setupViewport(tester);
+      var pickerCalled = 0;
+      csvFilePickerOverride = () async {
+        pickerCalled++;
+        return SelectedCsvFile.fromString(
+          name: 'catalog_upload.csv',
+          content: 'name,price\nMilk,5.50',
+        );
+      };
+      addTearDown(() => csvFilePickerOverride = null);
+
+      await tester.pumpWidget(createSubject());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('csv_file_picker_btn')));
+      await tester.pumpAndSettle();
+
+      expect(pickerCalled, equals(1));
+      expect(find.text('catalog_upload.csv'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('csv_import_submit_btn')));
+      await tester.pumpAndSettle();
+
+      expect(repo.lastFileName, equals('catalog_upload.csv'));
+      expect(find.text('Import Completed'), findsOneWidget);
+    });
+
+    testWidgets('rejects invalid CSV extension, empty file, oversized file, and header-only CSV', (tester) async {
+      setupViewport(tester);
+
+      // 1. Non-CSV extension
+      await tester.pumpWidget(
+        createSubject(
+          onPickFile: () async => SelectedCsvFile(
+            name: 'image.png',
+            bytes: [1, 2, 3, 4],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('csv_file_picker_btn')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Invalid file type'), findsOneWidget);
+
+      // 2. Empty file
+      await tester.pumpWidget(
+        createSubject(
+          onPickFile: () async => SelectedCsvFile(name: 'empty.csv', bytes: []),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('csv_file_picker_btn')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('CSV file is empty'), findsOneWidget);
+
+      // 3. Oversized file (> 5 MB)
+      await tester.pumpWidget(
+        createSubject(
+          onPickFile: () async => SelectedCsvFile(
+            name: 'huge.csv',
+            bytes: List<int>.filled(
+              AdminCsvImportDialogStateTestHelper.maxBytes + 1,
+              65,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('csv_file_picker_btn')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('too large'), findsOneWidget);
+
+      // 4. Header-only CSV (no product rows)
+      await tester.pumpWidget(
+        createSubject(
+          onPickFile: () async => SelectedCsvFile.fromString(
+            name: 'header_only.csv',
+            content: 'name,price',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('csv_file_picker_btn')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('only a header row'), findsOneWidget);
+    });
+
+    testWidgets('surfaces file picker exceptions without silently swallowing them', (tester) async {
+      setupViewport(tester);
+      await tester.pumpWidget(
+        createSubject(
+          onPickFile: () async => throw const FormatException(
+            'Unsupported file selected. Please choose a .csv file.',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('csv_file_picker_btn')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Unsupported file selected. Please choose a .csv file.'),
+        findsOneWidget,
+      );
+    });
   });
+}
+
+abstract final class AdminCsvImportDialogStateTestHelper {
+  static const int maxBytes = 5 * 1024 * 1024;
 }

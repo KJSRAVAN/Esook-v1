@@ -37,6 +37,7 @@ class _CreateStoreDialogState extends State<CreateStoreDialog> {
   final _nameController = TextEditingController();
   final _addressController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _manualAreaController = TextEditingController();
 
   List<AdminAreaModel> _areas = const [];
   bool _isLoadingAreas = true;
@@ -62,13 +63,12 @@ class _CreateStoreDialogState extends State<CreateStoreDialog> {
 
     if (result.isSuccess) {
       final fetched = result.dataOrNull ?? const [];
+      final options = StoreAreaDropdownField.buildDropdownOptions(fetched);
       setState(() {
         _areas = fetched;
         _isLoadingAreas = false;
-        _areasErrorMessage = fetched.isEmpty
-            ? 'No delivery areas configured on server.'
-            : null;
-        if (!fetched.any((area) => area.id == _selectedAreaId)) {
+        _areasErrorMessage = null;
+        if (!options.any((option) => option.value == _selectedAreaId)) {
           _selectedAreaId = null;
         }
       });
@@ -86,6 +86,7 @@ class _CreateStoreDialogState extends State<CreateStoreDialog> {
     _nameController.dispose();
     _addressController.dispose();
     _phoneController.dispose();
+    _manualAreaController.dispose();
     super.dispose();
   }
 
@@ -93,13 +94,29 @@ class _CreateStoreDialogState extends State<CreateStoreDialog> {
     setState(() => _errorMessage = null);
 
     if (!_formKey.currentState!.validate()) return;
-    if (_selectedAreaId == null || _selectedAreaId!.isEmpty) {
-      setState(() => _errorMessage = 'Please select a delivery area');
-      return;
-    }
 
     setState(() => _isSubmitting = true);
 
+    final resolvedAreaResult =
+        await StoreAreaDropdownField.resolveAreaIdForSelection(
+          repository: widget.storesRepository,
+          loadedAreas: _areas,
+          selectedValue: _selectedAreaId,
+          manualEntryText: _manualAreaController.text,
+        );
+    if (!mounted) return;
+
+    if (resolvedAreaResult.isFailure) {
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage =
+            resolvedAreaResult.failureOrNull?.message ??
+            'Please select a delivery area';
+      });
+      return;
+    }
+
+    final resolvedAreaId = resolvedAreaResult.dataOrNull!;
     final name = _nameController.text.trim();
     final address = _addressController.text.trim();
     final rawPhone = _phoneController.text.trim();
@@ -109,7 +126,7 @@ class _CreateStoreDialogState extends State<CreateStoreDialog> {
 
     final result = await widget.storesRepository.createStore(
       name: name,
-      areaId: _selectedAreaId!,
+      areaId: resolvedAreaId,
       address: address.isNotEmpty ? address : null,
       phone: normalizedPhone,
     );
@@ -239,11 +256,13 @@ class _CreateStoreDialogState extends State<CreateStoreDialog> {
                   ),
                   const SizedBox(height: AppDimensions.spacingSm),
 
-                  // Delivery Area Dropdown (loaded live from GET /stores/areas)
+                  // Delivery Area Dropdown (live GET /stores/areas + Saudi cities + manual entry)
                   StoreAreaDropdownField(
                     dropdownKey: const Key('store_area_dropdown'),
+                    manualFieldKey: const Key('store_manual_area_field'),
                     areas: _areas,
                     selectedAreaId: _selectedAreaId,
+                    manualAreaController: _manualAreaController,
                     isLoading: _isLoadingAreas,
                     isEnabled: !_isSubmitting,
                     errorMessage: _areasErrorMessage,
@@ -286,7 +305,7 @@ class _CreateStoreDialogState extends State<CreateStoreDialog> {
                       );
 
                       final submitCallback =
-                          (_isLoadingAreas || _areas.isEmpty)
+                          (_isLoadingAreas || _areasErrorMessage != null)
                           ? null
                           : _handleSubmit;
 

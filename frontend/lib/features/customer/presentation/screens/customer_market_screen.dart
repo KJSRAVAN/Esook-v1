@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/cache/cached_banner_image.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../banners/domain/repositories/banner_repository.dart';
+import '../../../banners/presentation/widgets/banner_carousel.dart';
 import '../../application/points_notifier.dart';
+import '../../application/wishlist_notifier.dart';
 import '../../cart/application/cart_notifier.dart';
 import '../../cart/presentation/screens/cart_screen.dart';
 import '../../domain/models/product_model.dart';
@@ -18,6 +23,7 @@ import '../widgets/product_card.dart';
 import '../widgets/product_detail_sheet.dart';
 import '../widgets/store_selection_view.dart';
 import 'customer_order_history_screen.dart';
+import 'wishlist_screen.dart';
 
 /// Customer Market Screen displaying active store catalog, search, and category filtering.
 class CustomerMarketScreen extends StatefulWidget {
@@ -26,8 +32,10 @@ class CustomerMarketScreen extends StatefulWidget {
   final ValueNotifier<StoreModel?>? selectedStoreNotifier;
   final CartNotifier? cartNotifier;
   final PointsNotifier? pointsNotifier;
+  final WishlistNotifier? wishlistNotifier;
   final VoidCallback? onViewCart;
   final VoidCallback? onOpenOrderHistory;
+  final BannerRepository? bannerRepository;
   final String currency;
 
   const CustomerMarketScreen({
@@ -37,8 +45,10 @@ class CustomerMarketScreen extends StatefulWidget {
     this.selectedStoreNotifier,
     this.cartNotifier,
     this.pointsNotifier,
+    this.wishlistNotifier,
     this.onViewCart,
     this.onOpenOrderHistory,
+    this.bannerRepository,
     this.currency = AppConstants.defaultCurrency,
   });
 
@@ -68,6 +78,9 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
 
   CartNotifier? get _cartNotifier =>
       widget.cartNotifier ?? CustomerScope.maybeOf(context)?.cartNotifier;
+
+  WishlistNotifier? get _wishlistNotifier =>
+      widget.wishlistNotifier ?? CustomerScope.wishlistNotifierOf(context);
 
   @override
   void initState() {
@@ -127,9 +140,11 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
     if (!mounted) return;
 
     if (result.isSuccess) {
+      final loaded = result.dataOrNull ?? [];
+      _wishlistNotifier?.syncUpdatedProducts(loaded);
       setState(() {
         _isLoading = false;
-        _allProducts = result.dataOrNull ?? [];
+        _allProducts = loaded;
       });
     } else {
       setState(() {
@@ -212,6 +227,18 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
     );
   }
 
+  void _openWishlist() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WishlistScreen(
+          wishlistNotifier: _wishlistNotifier,
+          cartNotifier: _cartNotifier,
+          currency: widget.currency,
+        ),
+      ),
+    );
+  }
+
   void _openOrderHistory() {
     if (widget.onOpenOrderHistory != null) {
       widget.onOpenOrderHistory!();
@@ -235,7 +262,7 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
       builder: (context, currentStore, _) {
         if (currentStore == null) {
           return Scaffold(
-            backgroundColor: AppColors.background,
+            backgroundColor: context.scaffoldBgColor,
             appBar: AppBar(
               title: const Text('Market'),
               actions: [
@@ -248,23 +275,46 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                   icon: const Icon(Icons.more_vert_rounded),
                   tooltip: 'More options',
                   onSelected: (val) {
-                    if (val == 'order_history') {
+                    if (val == 'wishlist') {
+                      _openWishlist();
+                    } else if (val == 'order_history') {
                       _openOrderHistory();
                     }
                   },
                   itemBuilder: (ctx) => [
-                    const PopupMenuItem<String>(
-                      key: Key('menu_order_history'),
+                    PopupMenuItem<String>(
+                      key: const Key('menu_wishlist'),
+                      value: 'wishlist',
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.favorite_outline_rounded,
+                            size: 20,
+                            color: AppColors.error,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Wishlist',
+                            style: TextStyle(color: ctx.textPrimaryColor),
+                          ),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      key: const Key('menu_order_history'),
                       value: 'order_history',
                       child: Row(
                         children: [
                           Icon(
                             Icons.receipt_long_outlined,
                             size: 20,
-                            color: AppColors.textPrimary,
+                            color: ctx.textPrimaryColor,
                           ),
-                          SizedBox(width: 8),
-                          Text('Order History'),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Order History',
+                            style: TextStyle(color: ctx.textPrimaryColor),
+                          ),
                         ],
                       ),
                     ),
@@ -273,12 +323,25 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
               ],
             ),
             body: SafeArea(
-              child: StoreSelectionView(
-                storeRepository: _storeRepo,
-                currentSelectedStore: null,
-                onStoreSelected: (store) {
-                  _storeNotifier.value = store;
-                },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  BannerCarousel(
+                    key: const Key('customer_home_global_banners'),
+                    storeId: null,
+                    bannerRepository: widget.bannerRepository,
+                    height: 118,
+                  ),
+                  Expanded(
+                    child: StoreSelectionView(
+                      storeRepository: _storeRepo,
+                      currentSelectedStore: null,
+                      onStoreSelected: (store) {
+                        _storeNotifier.value = store;
+                      },
+                    ),
+                  ),
+                ],
               ),
             ),
           );
@@ -288,7 +351,7 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
         final filteredProducts = _getFilteredProducts();
 
         return Scaffold(
-          backgroundColor: AppColors.background,
+          backgroundColor: context.scaffoldBgColor,
           appBar: AppBar(
             titleSpacing: AppDimensions.spacingMd,
             title: InkWell(
@@ -303,19 +366,11 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(AppDimensions.spacingXs),
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryLight,
-                        borderRadius: BorderRadius.circular(
-                          AppDimensions.radiusSm,
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.storefront_rounded,
-                        color: AppColors.primaryDark,
-                        size: 18,
-                      ),
+                    StoreIconAvatar(
+                      iconUrl: currentStore.iconUrl,
+                      cacheVersion: currentStore.updatedAt?.millisecondsSinceEpoch
+                          .toString(),
+                      size: 30,
                     ),
                     const SizedBox(width: AppDimensions.spacingSm),
                     Flexible(
@@ -331,23 +386,24 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                                   style: AppTextStyles.titleMedium.copyWith(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 15,
+                                    color: context.textPrimaryColor,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                               const SizedBox(width: 4),
-                              const Icon(
+                              Icon(
                                 Icons.keyboard_arrow_down_rounded,
                                 size: 18,
-                                color: AppColors.primaryDark,
+                                color: context.primaryAccentTextColor,
                               ),
                             ],
                           ),
                           Text(
                             currentStore.area,
                             style: AppTextStyles.bodySmall.copyWith(
-                              color: AppColors.textSecondary,
+                              color: context.textSecondaryColor,
                               fontSize: 11,
                             ),
                             maxLines: 1,
@@ -370,23 +426,46 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                 icon: const Icon(Icons.more_vert_rounded),
                 tooltip: 'More options',
                 onSelected: (val) {
-                  if (val == 'order_history') {
+                  if (val == 'wishlist') {
+                    _openWishlist();
+                  } else if (val == 'order_history') {
                     _openOrderHistory();
                   }
                 },
                 itemBuilder: (ctx) => [
-                  const PopupMenuItem<String>(
-                    key: Key('menu_order_history'),
+                  PopupMenuItem<String>(
+                    key: const Key('menu_wishlist'),
+                    value: 'wishlist',
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.favorite_outline_rounded,
+                          size: 20,
+                          color: AppColors.error,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Wishlist',
+                          style: TextStyle(color: ctx.textPrimaryColor),
+                        ),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    key: const Key('menu_order_history'),
                     value: 'order_history',
                     child: Row(
                       children: [
                         Icon(
                           Icons.receipt_long_outlined,
                           size: 20,
-                          color: AppColors.textPrimary,
+                          color: ctx.textPrimaryColor,
                         ),
-                        SizedBox(width: 8),
-                        Text('Order History'),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Order History',
+                          style: TextStyle(color: ctx.textPrimaryColor),
+                        ),
                       ],
                     ),
                   ),
@@ -435,6 +514,14 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                   ),
                 ),
 
+                // Per-Store Active Banners (never mixed with Global Banners)
+                BannerCarousel(
+                  key: Key('store_banners_${currentStore.id}'),
+                  storeId: currentStore.id,
+                  bannerRepository: widget.bannerRepository,
+                  height: 120,
+                ),
+
                 // Categories Bar
                 if (!_isLoading &&
                     _errorMessage == null &&
@@ -481,7 +568,7 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
             vertical: AppDimensions.spacingSm,
           ),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: context.surfaceBgColor,
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withAlpha(20),
@@ -489,8 +576,8 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                 offset: const Offset(0, -2),
               ),
             ],
-            border: const Border(
-              top: BorderSide(color: AppColors.borderSubtle, width: 1),
+            border: Border(
+              top: BorderSide(color: context.borderSubtleColor, width: 1),
             ),
           ),
           child: SafeArea(
@@ -500,12 +587,12 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: AppColors.primaryLight,
+                    color: context.primarySoftBgColor,
                     borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.shopping_bag_outlined,
-                    color: AppColors.primaryDark,
+                    color: context.primaryAccentTextColor,
                     size: 20,
                   ),
                 ),
@@ -518,7 +605,7 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                       Text(
                         '$itemCount ${itemCount == 1 ? 'item' : 'items'} in cart',
                         style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: context.textSecondaryColor,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -526,7 +613,7 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                         '${subtotal.toStringAsFixed(2)} ${widget.currency}',
                         style: AppTextStyles.titleMedium.copyWith(
                           fontWeight: FontWeight.w800,
-                          color: AppColors.primaryDark,
+                          color: context.primaryAccentTextColor,
                         ),
                       ),
                     ],
@@ -701,19 +788,25 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final crossAxisCount = constraints.maxWidth > 900
+        final width = constraints.maxWidth;
+        final crossAxisCount = width >= 900
             ? 4
-            : constraints.maxWidth > 600
+            : width >= 600
             ? 3
             : 2;
+        final cardHeight = crossAxisCount == 4
+            ? 232.0
+            : crossAxisCount == 3
+            ? 236.0
+            : 242.0;
 
         return GridView.builder(
           padding: const EdgeInsets.all(AppDimensions.spacingMd),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            childAspectRatio: 0.72,
-            crossAxisSpacing: AppDimensions.spacingMd,
-            mainAxisSpacing: AppDimensions.spacingMd,
+            mainAxisExtent: cardHeight,
+            crossAxisSpacing: 12.0,
+            mainAxisSpacing: 12.0,
           ),
           itemCount: products.length,
           itemBuilder: (context, index) {
@@ -722,11 +815,13 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
               key: Key('product_card_${product.id}'),
               product: product,
               cartNotifier: _cartNotifier,
+              wishlistNotifier: _wishlistNotifier,
               onTap: () {
                 ProductDetailSheet.show(
                   context,
                   product: product,
                   cartNotifier: _cartNotifier,
+                  wishlistNotifier: _wishlistNotifier,
                 );
               },
             );

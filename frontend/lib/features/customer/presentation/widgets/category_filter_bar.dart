@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/theme/app_theme.dart';
 
 /// Horizontal scrollable bar of category chips derived dynamically from products.
 class CategoryFilterBar extends StatelessWidget {
@@ -49,12 +50,14 @@ class CategoryFilterBar extends StatelessWidget {
                 vertical: AppDimensions.spacingXs + 2,
               ),
               decoration: BoxDecoration(
-                color: isSelected ? AppColors.primary : AppColors.surface,
+                color: isSelected
+                    ? AppColors.primary
+                    : context.surfaceBgColor,
                 borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
                 border: Border.all(
                   color: isSelected
                       ? AppColors.primary
-                      : AppColors.borderSubtle,
+                      : context.borderSubtleColor,
                   width: 1.0,
                 ),
               ),
@@ -62,7 +65,7 @@ class CategoryFilterBar extends StatelessWidget {
                 child: Text(
                   category,
                   style: AppTextStyles.bodySmall.copyWith(
-                    color: isSelected ? Colors.white : AppColors.textPrimary,
+                    color: isSelected ? Colors.white : context.textPrimaryColor,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),

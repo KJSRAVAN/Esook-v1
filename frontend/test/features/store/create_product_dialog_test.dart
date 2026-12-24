@@ -285,4 +285,28 @@ void main() {
     expect(repo.lastCreatedPrice, equals(10.0));
     expect(repo.lastCreatedOfferPrice, equals(8.0));
   });
+
+  testWidgets('Default pickImageFile uses imageFilePickerOverride and surfaces FormatException', (tester) async {
+    imageFilePickerOverride = () async => throw const FormatException(
+      'Unsupported image selected. Please choose a JPG, PNG, or WEBP file.',
+    );
+    addTearDown(() => imageFilePickerOverride = null);
+
+    await tester.pumpWidget(buildTestDialog());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('open_dialog_btn')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('create_product_upload_image_btn')));
+    await tester.tap(find.byKey(const Key('create_product_upload_image_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('create_product_image_error')), findsOneWidget);
+    expect(
+      find.text('Unsupported image selected. Please choose a JPG, PNG, or WEBP file.'),
+      findsOneWidget,
+    );
+    expect(repo.lastUploadedFileName, isNull);
+  });
 }

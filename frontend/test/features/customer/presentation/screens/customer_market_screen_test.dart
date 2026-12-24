@@ -384,5 +384,40 @@ void main() {
 
       pointsNotifier.dispose();
     });
+
+    testWidgets(
+      'uses responsive grid columns (4 desktop, 3 tablet, 2 mobile) with compact card heights',
+      (tester) async {
+        final store = mockStoreRepo.defaultStores.first;
+
+        Future<SliverGridDelegateWithFixedCrossAxisCount> pumpWithWidth(
+          double width,
+        ) async {
+          tester.view.physicalSize = Size(width, 900);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
+
+          await tester.pumpWidget(buildWidget(initialStore: store));
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          final gridView = tester.widget<GridView>(find.byType(GridView));
+          return gridView.gridDelegate
+              as SliverGridDelegateWithFixedCrossAxisCount;
+        }
+
+        final desktopDelegate = await pumpWithWidth(1200);
+        expect(desktopDelegate.crossAxisCount, equals(4));
+        expect(desktopDelegate.mainAxisExtent, equals(232.0));
+
+        final tabletDelegate = await pumpWithWidth(720);
+        expect(tabletDelegate.crossAxisCount, equals(3));
+        expect(tabletDelegate.mainAxisExtent, equals(236.0));
+
+        final mobileDelegate = await pumpWithWidth(390);
+        expect(mobileDelegate.crossAxisCount, equals(2));
+        expect(mobileDelegate.mainAxisExtent, equals(242.0));
+      },
+    );
   });
 }

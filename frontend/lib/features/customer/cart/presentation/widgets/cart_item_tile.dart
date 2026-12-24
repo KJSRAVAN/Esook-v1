@@ -2,6 +2,7 @@ import 'package:esouq/core/constants/app_constants.dart';
 import 'package:esouq/core/theme/app_colors.dart';
 import 'package:esouq/core/theme/app_dimensions.dart';
 import 'package:esouq/core/theme/app_text_styles.dart';
+import 'package:esouq/core/theme/app_theme.dart';
 import 'package:esouq/features/customer/cart/domain/cart_item_model.dart';
 import 'package:flutter/material.dart';
 
@@ -33,11 +34,13 @@ class CartItemTile extends StatelessWidget {
         vertical: 6.0,
       ),
       decoration: BoxDecoration(
-        color: isAvailable ? AppColors.surface : const Color(0xFFFAFAFA),
+        color: isAvailable
+            ? context.surfaceBgColor
+            : context.subtleSurfaceBgColor,
         borderRadius: BorderRadius.circular(14.0),
         border: Border.all(
           color: isAvailable
-              ? AppColors.borderSubtle
+              ? context.borderSubtleColor
               : AppColors.error.withValues(alpha: 0.3),
           width: 1.0,
         ),
@@ -88,8 +91,8 @@ class CartItemTile extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                           fontSize: 14.5,
                           color: isAvailable
-                              ? AppColors.textPrimary
-                              : AppColors.textTertiary,
+                              ? context.textPrimaryColor
+                              : context.textTertiaryColor,
                           height: 1.25,
                         ),
                         maxLines: 2,

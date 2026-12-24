@@ -72,10 +72,13 @@ class AdminCsvImportDialog extends StatefulWidget {
 enum _ImportState { idle, loading, success, failure }
 
 class _AdminCsvImportDialogState extends State<AdminCsvImportDialog> {
+  static const int maxCsvSizeBytes = 5 * 1024 * 1024; // 5 MB
+
   _ImportState _state = _ImportState.idle;
   SelectedCsvFile? _selectedFile;
   CsvImportResultModel? _result;
   String? _errorMessage;
+  bool _isPickingFile = false;
   final TextEditingController _rawCsvController = TextEditingController();
   bool _showRawInput = false;
 
@@ -91,32 +94,94 @@ class _AdminCsvImportDialogState extends State<AdminCsvImportDialog> {
     super.dispose();
   }
 
+  String? _validateCsvFile(SelectedCsvFile file) {
+    final trimmedName = file.name.trim();
+    if (trimmedName.contains('.') &&
+        !trimmedName.toLowerCase().endsWith('.csv')) {
+      return 'Invalid file type. Please select a valid .csv file.';
+    }
+    if (file.bytes.isEmpty) {
+      return 'The selected CSV file is empty.';
+    }
+    if (file.bytes.length > maxCsvSizeBytes) {
+      return 'CSV file is too large (max 5 MB allowed).';
+    }
+    if (file.bytes.contains(0)) {
+      return 'Invalid CSV format: binary content is not supported.';
+    }
+
+    late final String decoded;
+    try {
+      decoded = utf8.decode(file.bytes);
+    } on FormatException {
+      return 'Invalid CSV encoding. Please save the file as UTF-8 CSV.';
+    }
+
+    final lines = decoded
+        .split(RegExp(r'\r?\n'))
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+
+    if (lines.isEmpty) {
+      return 'The selected CSV file is empty.';
+    }
+    if (!lines.first.contains(',') && !lines.first.contains(';')) {
+      return 'Invalid CSV format: header row must be comma-separated (e.g. name,price).';
+    }
+    if (lines.length < 2) {
+      return 'CSV file contains only a header row and no product data.';
+    }
+    return null;
+  }
+
   Future<void> _chooseFile() async {
-    if (widget.onPickFile != null) {
-      final picked = await widget.onPickFile!();
-      if (picked != null && mounted) {
+    if (_isPickingFile || _state == _ImportState.loading) return;
+
+    setState(() {
+      _isPickingFile = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final picked = widget.onPickFile != null
+          ? await widget.onPickFile!()
+          : await pickCsvFile();
+
+      if (!mounted) return;
+
+      if (picked != null) {
+        final validationError = _validateCsvFile(picked);
+        if (validationError != null) {
+          setState(() {
+            _selectedFile = null;
+            _errorMessage = validationError;
+          });
+          return;
+        }
         setState(() {
           _selectedFile = picked;
           _errorMessage = null;
         });
+        return;
       }
-      return;
-    }
 
-    final picked = await pickCsvFile();
-    if (picked != null && mounted) {
-      setState(() {
-        _selectedFile = picked;
-        _errorMessage = null;
-      });
-      return;
-    }
-
-    // Fallback toggle to raw CSV text entry if file picker was cancelled or unsupported
-    if (mounted) {
+      // User cancelled picker or device returned null -> keep dialog responsive with manual CSV fallback
       setState(() {
         _showRawInput = true;
       });
+    } catch (e) {
+      if (!mounted) return;
+      final message = e is FormatException
+          ? e.message
+          : 'Failed to open or read CSV file: $e';
+      setState(() {
+        _errorMessage = message;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isPickingFile = false);
+      }
     }
   }
 
@@ -150,7 +215,16 @@ class _AdminCsvImportDialogState extends State<AdminCsvImportDialog> {
 
     if (fileToUpload == null || fileToUpload.bytes.isEmpty) {
       setState(() {
-        _errorMessage = 'Please select a CSV file or enter CSV data before importing.';
+        _errorMessage =
+            'Please select a CSV file or enter CSV data before importing.';
+      });
+      return;
+    }
+
+    final validationError = _validateCsvFile(fileToUpload);
+    if (validationError != null) {
+      setState(() {
+        _errorMessage = validationError;
       });
       return;
     }
@@ -160,23 +234,31 @@ class _AdminCsvImportDialogState extends State<AdminCsvImportDialog> {
       _errorMessage = null;
     });
 
-    final res = await widget.productsRepository.importCsv(
-      storeId: widget.storeId,
-      fileBytes: fileToUpload.bytes,
-      fileName: fileToUpload.name,
-    );
+    try {
+      final res = await widget.productsRepository.importCsv(
+        storeId: widget.storeId,
+        fileBytes: fileToUpload.bytes,
+        fileName: fileToUpload.name,
+      );
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    if (res.isSuccess) {
-      setState(() {
-        _state = _ImportState.success;
-        _result = res.dataOrNull ?? const CsvImportResultModel();
-      });
-    } else {
+      if (res.isSuccess) {
+        setState(() {
+          _state = _ImportState.success;
+          _result = res.dataOrNull ?? const CsvImportResultModel();
+        });
+      } else {
+        setState(() {
+          _state = _ImportState.failure;
+          _errorMessage = res.failureOrNull?.message ?? 'CSV import failed.';
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
       setState(() {
         _state = _ImportState.failure;
-        _errorMessage = res.failureOrNull?.message ?? 'CSV import failed.';
+        _errorMessage = 'CSV import failed: $e';
       });
     }
   }
@@ -348,10 +430,18 @@ class _AdminCsvImportDialogState extends State<AdminCsvImportDialog> {
                   children: [
                     OutlinedButton.icon(
                       key: const Key('csv_file_picker_btn'),
-                      onPressed: _chooseFile,
-                      icon: const Icon(Icons.folder_open_rounded, size: 16),
+                      onPressed: _isPickingFile ? null : _chooseFile,
+                      icon: _isPickingFile
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.folder_open_rounded, size: 16),
                       label: Text(
-                        _selectedFile != null
+                        _isPickingFile
+                            ? 'Opening Picker...'
+                            : _selectedFile != null
                             ? 'Change File'
                             : 'Browse / Input CSV',
                       ),

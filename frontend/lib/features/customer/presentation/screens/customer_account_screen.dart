@@ -4,36 +4,54 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/constants/storage_keys.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/notifications/fcm_push_service.dart';
 import '../../../../core/routing/app_routes.dart';
 import '../../../../core/storage/flutter_secure_storage_impl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/theme_controller.dart';
 import '../../../auth/data/repositories/auth_repository_impl.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
 import '../../../auth/presentation/widgets/auth_scope.dart';
 import '../../application/points_notifier.dart';
+import '../../application/wishlist_notifier.dart';
+import '../../domain/repositories/customer_address_repository.dart';
 import '../widgets/customer_scope.dart';
+import '../widgets/notification_settings_card.dart';
+import 'customer_addresses_screen.dart';
 import 'customer_edit_profile_screen.dart';
+import 'wishlist_screen.dart';
 
 /// Customer Account screen displaying the authenticated user profile and settings.
 ///
 /// Features:
-/// - Real authenticated profile display (name, phone, email, customer role badge, active status).
+/// - Real authenticated profile display (name, phone, verified email, customer role badge, active status).
 /// - "Edit Profile" action navigating to [CustomerEditProfileScreen].
+/// - "Wishlist" entry navigating to [WishlistScreen] with live saved count.
+/// - "Dark Mode" toggle persisted across app restarts.
 /// - "Sign Out" action delegating to [AuthRepository.logout].
 class CustomerAccountScreen extends StatefulWidget {
   final AuthRepository? authRepository;
+  final FcmPushService? pushService;
   final UserModel? initialUser;
   final PointsNotifier? pointsNotifier;
+  final WishlistNotifier? wishlistNotifier;
+  final CustomerAddressRepository? addressRepository;
+  final ThemeController? themeController;
   final String currency;
 
   const CustomerAccountScreen({
     super.key,
     this.authRepository,
+    this.pushService,
     this.initialUser,
     this.pointsNotifier,
+    this.wishlistNotifier,
+    this.addressRepository,
+    this.themeController,
     this.currency = AppConstants.defaultCurrency,
   });
 
@@ -65,6 +83,18 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
 
   PointsNotifier? get _pointsNotifier =>
       widget.pointsNotifier ?? CustomerScope.pointsNotifierOf(context);
+
+  WishlistNotifier? get _wishlistNotifier =>
+      widget.wishlistNotifier ?? CustomerScope.wishlistNotifierOf(context);
+
+  CustomerAddressRepository? get _addressRepository =>
+      widget.addressRepository ?? CustomerScope.addressRepositoryOf(context);
+
+  ThemeController? get _themeController =>
+      widget.themeController ?? ThemeScope.maybeOf(context);
+
+  FcmPushService? get _pushService =>
+      widget.pushService ?? AuthScope.pushServiceOf(context);
 
   bool _isInitialized = false;
 
@@ -108,6 +138,7 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
     setState(() => _isLoggingOut = true);
 
     CustomerScope.maybeOf(context)?.cartNotifier.reset();
+    _wishlistNotifier?.reset();
     await _repository.logout();
     if (context.mounted) {
       Navigator.of(
@@ -135,16 +166,40 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
     }
   }
 
+  Future<void> _navigateToWishlist() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => WishlistScreen(
+          wishlistNotifier: _wishlistNotifier,
+          cartNotifier: CustomerScope.maybeOf(context)?.cartNotifier,
+          currency: widget.currency,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _navigateToAddresses() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => CustomerAddressesScreen(
+          addressRepository: _addressRepository,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final wishlist = _wishlistNotifier;
+    final themeController = _themeController;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.scaffoldBgColor,
       appBar: AppBar(
         title: const Text('Account'),
-        backgroundColor: AppColors.surface,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: context.surfaceBgColor,
+        foregroundColor: context.textPrimaryColor,
         elevation: 0,
         actions: [
           IconButton(
@@ -184,11 +239,11 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                               borderRadius: BorderRadius.circular(
                                 AppDimensions.radiusMd,
                               ),
-                              side: const BorderSide(
-                                color: AppColors.borderSubtle,
+                              side: BorderSide(
+                                color: context.borderSubtleColor,
                               ),
                             ),
-                            color: AppColors.surface,
+                            color: context.surfaceBgColor,
                             child: Padding(
                               padding: const EdgeInsets.all(
                                 AppDimensions.spacingMd,
@@ -223,9 +278,13 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            const Text(
+                                            Text(
                                               'Customer Account',
-                                              style: AppTextStyles.titleMedium,
+                                              style: AppTextStyles.titleMedium
+                                                  .copyWith(
+                                                    color: context
+                                                        .textPrimaryColor,
+                                                  ),
                                             ),
                                             Text(
                                               _currentUser
@@ -240,8 +299,8 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                                               style: theme.textTheme.bodyMedium
                                                   ?.copyWith(
                                                     fontWeight: FontWeight.w600,
-                                                    color:
-                                                        AppColors.textPrimary,
+                                                    color: context
+                                                        .textPrimaryColor,
                                                   ),
                                               overflow: TextOverflow.ellipsis,
                                             ),
@@ -256,8 +315,8 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                                                 ),
                                                 style: theme.textTheme.bodySmall
                                                     ?.copyWith(
-                                                      color: AppColors
-                                                          .textSecondary,
+                                                      color: context
+                                                          .textSecondaryColor,
                                                     ),
                                               ),
                                           ],
@@ -347,9 +406,14 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                                         fontSize: 14,
                                       ),
                                     ),
-                                    subtitle: const Text(
-                                      'Update your name and email address',
-                                      style: TextStyle(fontSize: 11),
+                                    subtitle: Text(
+                                      (_currentUser?.email
+                                                  ?.trim()
+                                                  .isNotEmpty ==
+                                              true)
+                                          ? 'Update your profile name'
+                                          : 'Update your name and email address',
+                                      style: const TextStyle(fontSize: 11),
                                     ),
                                     trailing: const Icon(
                                       Icons.chevron_right_rounded,
@@ -361,6 +425,91 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
 
                                   const Divider(height: 1),
 
+                                  // Wishlist Action Tile
+                                  ListTile(
+                                    key: const Key('account_wishlist_tile'),
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(
+                                      Icons.favorite_outline_rounded,
+                                      color: AppColors.error,
+                                      size: 20,
+                                    ),
+                                    title: Text(
+                                      'Wishlist',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 14,
+                                        color: context.textPrimaryColor,
+                                      ),
+                                    ),
+                                    subtitle: wishlist != null
+                                        ? ListenableBuilder(
+                                            listenable: wishlist,
+                                            builder: (_, __) => Text(
+                                              wishlist.isEmpty
+                                                  ? 'View your saved products'
+                                                  : '${wishlist.count} saved ${wishlist.count == 1 ? 'item' : 'items'}',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color:
+                                                    context.textSecondaryColor,
+                                              ),
+                                            ),
+                                          )
+                                        : Text(
+                                            'View your saved products',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color:
+                                                  context.textSecondaryColor,
+                                            ),
+                                          ),
+                                    trailing: Icon(
+                                      Icons.chevron_right_rounded,
+                                      size: 20,
+                                      color: context.textTertiaryColor,
+                                    ),
+                                    onTap: _navigateToWishlist,
+                                  ),
+
+                                  const Divider(height: 1),
+
+                                  // My Addresses Action Tile
+                                  ListTile(
+                                    key: const Key('account_my_addresses_tile'),
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(
+                                      Icons.location_on_outlined,
+                                      color: AppColors.primary,
+                                      size: 20,
+                                    ),
+                                    title: Text(
+                                      'My Addresses',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 14,
+                                        color: context.textPrimaryColor,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      'Manage saved delivery addresses',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: context.textSecondaryColor,
+                                      ),
+                                    ),
+                                    trailing: Icon(
+                                      Icons.chevron_right_rounded,
+                                      size: 20,
+                                      color: context.textTertiaryColor,
+                                    ),
+                                    onTap: _navigateToAddresses,
+                                  ),
+
+                                  const Divider(height: 1),
+
                                   // Email row
                                   Padding(
                                     padding: const EdgeInsets.symmetric(
@@ -368,17 +517,17 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                                     ),
                                     child: Row(
                                       children: [
-                                        const Icon(
+                                        Icon(
                                           Icons.email_outlined,
                                           size: 16,
-                                          color: AppColors.textSecondary,
+                                          color: context.textSecondaryColor,
                                         ),
                                         const SizedBox(width: 8),
-                                        const Text(
+                                        Text(
                                           'Email: ',
                                           style: TextStyle(
                                             fontSize: 12,
-                                            color: AppColors.textTertiary,
+                                            color: context.textTertiaryColor,
                                             fontWeight: FontWeight.w500,
                                           ),
                                         ),
@@ -393,13 +542,56 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                                             key: const Key(
                                               'account_user_email',
                                             ),
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 12,
-                                              color: AppColors.textPrimary,
+                                              color: context.textPrimaryColor,
                                             ),
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
+                                        if (_currentUser?.email != null &&
+                                            _currentUser!
+                                                .email!
+                                                .trim()
+                                                .isNotEmpty) ...[
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            key: const Key(
+                                              'account_email_verified_badge',
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.primaryLight,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppDimensions.radiusFull,
+                                                  ),
+                                            ),
+                                            child: const Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.verified_outlined,
+                                                  size: 11,
+                                                  color: AppColors.primaryDark,
+                                                ),
+                                                SizedBox(width: 3),
+                                                Text(
+                                                  'Verified',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w600,
+                                                    color:
+                                                        AppColors.primaryDark,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   ),
@@ -412,6 +604,16 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
 
                           // Loyalty Points Card
                           _buildLoyaltyPointsCard(theme),
+
+                          const SizedBox(height: AppDimensions.spacingSm),
+
+                          // Notification Settings Card
+                          NotificationSettingsCard(pushService: _pushService),
+
+                          if (themeController != null) ...[
+                            const SizedBox(height: AppDimensions.spacingSm),
+                            _buildAppearanceCard(themeController),
+                          ],
 
                           const SizedBox(height: AppDimensions.spacingMd),
 
@@ -456,6 +658,62 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
     );
   }
 
+  Widget _buildAppearanceCard(ThemeController themeController) {
+    return ListenableBuilder(
+      listenable: themeController,
+      builder: (context, _) {
+        final isDark = themeController.isDarkMode;
+        return Card(
+          key: const Key('account_appearance_card'),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+            side: BorderSide(color: context.borderSubtleColor),
+          ),
+          color: context.surfaceBgColor,
+          child: SwitchListTile.adaptive(
+            key: const Key('account_dark_mode_switch'),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 2,
+            ),
+            secondary: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: context.primarySoftBgColor,
+                borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
+              ),
+              child: Icon(
+                isDark ? Icons.dark_mode_rounded : Icons.light_mode_outlined,
+                size: 19,
+                color: context.primaryAccentTextColor,
+              ),
+            ),
+            title: Text(
+              'Dark Mode',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: context.textPrimaryColor,
+              ),
+            ),
+            subtitle: Text(
+              isDark ? 'Dark theme enabled' : 'Light theme enabled',
+              style: AppTextStyles.bodySmall.copyWith(
+                color: context.textSecondaryColor,
+                fontSize: 11,
+              ),
+            ),
+            activeTrackColor: AppColors.primary,
+            value: isDark,
+            onChanged: (value) => themeController.toggleDarkMode(value),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildLoyaltyPointsCard(ThemeData theme) {
     final notifier = _pointsNotifier;
     if (notifier == null) {
@@ -464,9 +722,9 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-          side: const BorderSide(color: AppColors.borderSubtle),
+          side: BorderSide(color: context.borderSubtleColor),
         ),
-        color: AppColors.surface,
+        color: context.surfaceBgColor,
         child: Padding(
           padding: const EdgeInsets.all(AppDimensions.spacingMd),
           child: Row(
@@ -489,7 +747,10 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Loyalty Points', style: AppTextStyles.titleMedium),
+                    const Text(
+                      'Loyalty Points',
+                      style: AppTextStyles.titleMedium,
+                    ),
                     const SizedBox(height: 2),
                     Text(
                       'Available Points: 0',

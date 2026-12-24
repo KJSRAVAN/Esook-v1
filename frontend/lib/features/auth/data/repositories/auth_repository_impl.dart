@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import '../../../../core/constants/storage_keys.dart';
 import '../../../../core/error/exceptions.dart';
 import '../../../../core/error/failures.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/notifications/fcm_push_service.dart';
 import '../../../../core/storage/secure_storage.dart';
 import '../../domain/models/auth_response_model.dart';
 import '../../domain/models/user_model.dart';
@@ -12,13 +15,16 @@ import '../../domain/repositories/auth_repository.dart';
 class AuthRepositoryImpl implements AuthRepository {
   final ApiClient _apiClient;
   final SecureStorage _secureStorage;
+  final FcmPushService? _pushService;
   UserModel? _currentUser;
 
   AuthRepositoryImpl({
     required ApiClient apiClient,
     required SecureStorage secureStorage,
+    FcmPushService? pushService,
   }) : _apiClient = apiClient,
-       _secureStorage = secureStorage;
+       _secureStorage = secureStorage,
+       _pushService = pushService;
 
   UserModel? get currentUser => _currentUser;
 
@@ -29,7 +35,7 @@ class AuthRepositoryImpl implements AuthRepository {
     String? name,
   }) async {
     try {
-      final response = await _apiClient.post<Map<String, dynamic>>(
+      final response = await _apiClient.post<dynamic>(
         '/auth/otp/send',
         body: {
           'phone': phone,
@@ -38,8 +44,13 @@ class AuthRepositoryImpl implements AuthRepository {
         },
       );
 
-      final message =
-          response.data['message'] as String? ?? 'Verification code sent';
+      String message = 'Verification code sent';
+      final data = response.data;
+      if (data is Map) {
+        message = data['message']?.toString() ?? message;
+      } else if (data is String && data.isNotEmpty) {
+        message = data;
+      }
       return Result.success(message);
     } on AppException catch (e) {
       return Result.failure(AppFailure.fromException(e));
@@ -85,6 +96,9 @@ class AuthRepositoryImpl implements AuthRepository {
       );
 
       _currentUser = authResponse.user;
+      if (authResponse.token.isNotEmpty) {
+        unawaited(_pushService?.syncAfterAuthentication());
+      }
       return Result.success(authResponse);
     } on AppException catch (e) {
       return Result.failure(AppFailure.fromException(e));
@@ -169,6 +183,9 @@ class AuthRepositoryImpl implements AuthRepository {
       );
 
       _currentUser = authResponse.user;
+      if (authResponse.token.isNotEmpty) {
+        unawaited(_pushService?.syncAfterAuthentication());
+      }
       return Result.success(authResponse);
     } on AppException catch (e) {
       return Result.failure(AppFailure.fromException(e));
@@ -224,6 +241,9 @@ class AuthRepositoryImpl implements AuthRepository {
       );
 
       _currentUser = authResponse.user;
+      if (authResponse.token.isNotEmpty) {
+        unawaited(_pushService?.syncAfterAuthentication());
+      }
       return Result.success(authResponse);
     } on AppException catch (e) {
       return Result.failure(AppFailure.fromException(e));
@@ -318,11 +338,14 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<Result<UserModel>> getCurrentUser() async {
     try {
-      final response = await _apiClient.get<Map<String, dynamic>>('/auth/me');
+      final response = await _apiClient.get<Map<String, dynamic>>('/users/me');
       final userJson =
           response.data['user'] as Map<String, dynamic>? ?? response.data;
       final user = UserModel.fromJson(userJson);
       _currentUser = user;
+      if (user.id.isNotEmpty) {
+        await _secureStorage.write(key: StorageKeys.userId, value: user.id);
+      }
 
       return Result.success(user);
     } on AppException catch (e) {
@@ -355,6 +378,7 @@ class AuthRepositoryImpl implements AuthRepository {
 
     final userResult = await getCurrentUser();
     if (userResult.isSuccess) {
+      unawaited(_pushService?.syncAfterAuthentication());
       return Result.success(userResult.dataOrNull);
     }
 
@@ -373,9 +397,12 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<Result<UserModel>> updateProfile({String? name, String? email}) async {
     try {
+      final trimmedName = name?.trim();
+      final trimmedEmail = email?.trim().toLowerCase();
       final body = <String, dynamic>{
-        if (name != null) 'name': name,
-        if (email != null) 'email': email,
+        if (trimmedName != null && trimmedName.isNotEmpty) 'name': trimmedName,
+        if (trimmedEmail != null && trimmedEmail.isNotEmpty)
+          'email': trimmedEmail,
       };
 
       final response = await _apiClient.patch<Map<String, dynamic>>(
@@ -401,6 +428,11 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<void> logout() async {
     try {
+      await _pushService?.unregisterTokenBeforeLogout();
+    } catch (_) {
+      // Best-effort FCM cleanup; must not prevent logout
+    }
+    try {
       final refreshToken = await _secureStorage.read(
         key: StorageKeys.refreshToken,
       );
@@ -413,10 +445,12 @@ class AuthRepositoryImpl implements AuthRepository {
     } catch (_) {
       // Best-effort server notification; local credentials must always be cleared
     } finally {
+      await _pushService?.clearSession();
       await _secureStorage.delete(key: StorageKeys.authToken);
       await _secureStorage.delete(key: StorageKeys.refreshToken);
       await _secureStorage.delete(key: StorageKeys.userId);
       await _secureStorage.delete(key: StorageKeys.userRole);
+      await _secureStorage.delete(key: StorageKeys.wishlistItems);
       _currentUser = null;
     }
   }

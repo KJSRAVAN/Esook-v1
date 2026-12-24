@@ -201,6 +201,11 @@ class FakeAdminStoresRepository implements AdminStoresRepository {
   }
 
   @override
+  Future<Result<AdminAreaModel>> createArea({required String name}) async {
+    return Result.success(AdminAreaModel(id: 'area-new', name: name.trim()));
+  }
+
+  @override
   Future<Result<AdminStoreModel>> createStore({
     required String name,
     String? areaId,
@@ -242,6 +247,15 @@ class FakeAdminStoresRepository implements AdminStoresRepository {
         isActive: isActive ?? true,
       ),
     );
+  }
+
+  @override
+  Future<Result<String>> uploadStoreIcon({
+    required String storeId,
+    required List<int> fileBytes,
+    required String fileName,
+  }) async {
+    return Result.success('https://cdn.example.com/stores/$storeId/icon.png');
   }
 }
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../cart/application/cart_notifier.dart';
 import '../../cart/presentation/widgets/cart_nav_icon.dart';
 
@@ -70,10 +71,10 @@ class CustomerBottomNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
+      decoration: BoxDecoration(
+        color: context.surfaceBgColor,
         border: Border(
-          top: BorderSide(color: AppColors.borderSubtle, width: 1.0),
+          top: BorderSide(color: context.borderSubtleColor, width: 1.0),
         ),
       ),
       child: SafeArea(

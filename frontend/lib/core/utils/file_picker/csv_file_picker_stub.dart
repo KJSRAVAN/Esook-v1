@@ -1,3 +1,3 @@
-import '../../../features/admin/presentation/widgets/admin_csv_import_dialog.dart';
+import 'dart:typed_data';
 
-Future<SelectedCsvFile?> pickCsvFileImpl() async => null;
+Future<Uint8List?> readFileBytesImpl(String path) async => null;

@@ -6,6 +6,10 @@ class StoreModel {
   final String? areaId;
   final String? address;
   final String? phoneNumber;
+  final String? iconUrl;
+  final double? latitude;
+  final double? longitude;
+  final double? distanceKm;
   final bool isActive;
   final int? itemCount;
   final DateTime? createdAt;
@@ -18,6 +22,10 @@ class StoreModel {
     this.areaId,
     this.address,
     this.phoneNumber,
+    this.iconUrl,
+    this.latitude,
+    this.longitude,
+    this.distanceKm,
     this.isActive = true,
     this.itemCount,
     this.createdAt,
@@ -63,6 +71,12 @@ class StoreModel {
       return null;
     }
 
+    double? parseDouble(dynamic value) {
+      if (value is num) return value.toDouble();
+      if (value is String) return double.tryParse(value);
+      return null;
+    }
+
     final areaVal = json['area'];
     final explicitAreaId = json['areaId'] ?? json['area_id'];
 
@@ -76,6 +90,10 @@ class StoreModel {
           json['phone'] as String? ??
           json['phone_number'] as String? ??
           json['phoneNumber'] as String?,
+      iconUrl: json['iconUrl'] as String? ?? json['icon_url'] as String?,
+      latitude: parseDouble(json['latitude']),
+      longitude: parseDouble(json['longitude']),
+      distanceKm: parseDouble(json['distanceKm'] ?? json['distance_km']),
       isActive: json['isActive'] as bool? ?? json['is_active'] as bool? ?? true,
       itemCount: parseItemCount(
         json['_count'],
@@ -95,6 +113,10 @@ class StoreModel {
       if (address != null) 'address': address,
       if (phoneNumber != null) 'phone': phoneNumber,
       if (phoneNumber != null) 'phone_number': phoneNumber,
+      if (iconUrl != null) 'iconUrl': iconUrl,
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
+      if (distanceKm != null) 'distanceKm': distanceKm,
       'isActive': isActive,
       'is_active': isActive,
       if (itemCount != null) 'item_count': itemCount,

@@ -9,6 +9,9 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../auth/data/repositories/auth_repository_impl.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
+import '../../../auth/presentation/widgets/auth_scope.dart';
+import '../../../banners/data/repositories/banner_repository_impl.dart';
+import '../../../banners/domain/repositories/banner_repository.dart';
 import '../../data/repositories/store_categories_repository_impl.dart';
 import '../../data/repositories/store_orders_repository_impl.dart';
 import '../../data/repositories/store_products_repository_impl.dart';
@@ -30,6 +33,8 @@ class StoreShell extends StatefulWidget {
   final StoreOrdersRepository? ordersRepository;
   final StoreProductsRepository? productsRepository;
   final StoreCategoriesRepository? categoriesRepository;
+  final BannerRepository? bannerRepository;
+  final ApiClient? apiClient;
   final UserModel? initialUser;
 
   const StoreShell({
@@ -39,6 +44,8 @@ class StoreShell extends StatefulWidget {
     this.ordersRepository,
     this.productsRepository,
     this.categoriesRepository,
+    this.bannerRepository,
+    this.apiClient,
     this.initialUser,
   });
 
@@ -48,14 +55,16 @@ class StoreShell extends StatefulWidget {
 
 class _StoreShellState extends State<StoreShell> {
   late int _currentIndex;
-  late final ApiClient _apiClient;
+  late final ApiClient? _scopedApiClient;
   late final AuthRepository _authRepository;
   late final StoreOrdersRepository _ordersRepository;
   late final StoreProductsRepository _productsRepository;
   late final StoreCategoriesRepository _categoriesRepository;
+  late final BannerRepository? _bannerRepository;
 
   UserModel? _currentUser;
   bool _isLoadingUser = true;
+  bool _initializedAuth = false;
 
   @override
   void initState() {
@@ -64,34 +73,77 @@ class _StoreShellState extends State<StoreShell> {
 
     final config = AppConfig.fromEnvironment();
     final secureStorage = const FlutterSecureStorageImpl();
-    _apiClient = DefaultApiClient(
-      baseUrl: config.apiBaseUrl,
-      tokenProvider: () => secureStorage.read(key: StorageKeys.authToken),
-      secureStorage: secureStorage,
-      timeout: config.connectTimeout,
-    );
+    final defaultApiClient =
+        widget.apiClient ??
+        DefaultApiClient(
+          baseUrl: config.apiBaseUrl,
+          tokenProvider: () => secureStorage.read(key: StorageKeys.authToken),
+          secureStorage: secureStorage,
+          timeout: config.connectTimeout,
+        );
 
-    _authRepository =
-        widget.authRepository ??
-        AuthRepositoryImpl(apiClient: _apiClient, secureStorage: secureStorage);
+    final hasInjectedRepos =
+        widget.ordersRepository != null ||
+        widget.productsRepository != null ||
+        widget.categoriesRepository != null;
+
+    _scopedApiClient =
+        widget.apiClient ?? (hasInjectedRepos ? null : defaultApiClient);
 
     _ordersRepository =
         widget.ordersRepository ??
-        StoreOrdersRepositoryImpl(apiClient: _apiClient);
+        StoreOrdersRepositoryImpl(apiClient: defaultApiClient);
 
     _productsRepository =
         widget.productsRepository ??
-        StoreProductsRepositoryImpl(apiClient: _apiClient);
+        StoreProductsRepositoryImpl(apiClient: defaultApiClient);
 
     _categoriesRepository =
         widget.categoriesRepository ??
-        StoreCategoriesRepositoryImpl(apiClient: _apiClient);
+        StoreCategoriesRepositoryImpl(apiClient: defaultApiClient);
+    _bannerRepository =
+        widget.bannerRepository ??
+        (hasInjectedRepos
+            ? null
+            : BannerRepositoryImpl(apiClient: defaultApiClient));
 
     if (widget.initialUser != null) {
       _currentUser = widget.initialUser;
       _isLoadingUser = false;
-    } else {
-      _loadSessionUser();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initializedAuth) {
+      _initializedAuth = true;
+      final scopedRepo = AuthScope.maybeOf(context);
+      if (widget.authRepository != null) {
+        _authRepository = widget.authRepository!;
+      } else if (scopedRepo != null) {
+        _authRepository = scopedRepo;
+      } else {
+        final config = AppConfig.fromEnvironment();
+        const secureStorage = FlutterSecureStorageImpl();
+        final client =
+            _scopedApiClient ??
+            DefaultApiClient(
+              baseUrl: config.apiBaseUrl,
+              tokenProvider: () =>
+                  secureStorage.read(key: StorageKeys.authToken),
+              secureStorage: secureStorage,
+              timeout: config.connectTimeout,
+            );
+        _authRepository = AuthRepositoryImpl(
+          apiClient: client,
+          secureStorage: secureStorage,
+          pushService: AuthScope.pushServiceOf(context),
+        );
+      }
+      if (_isLoadingUser && widget.initialUser == null) {
+        _loadSessionUser();
+      }
     }
   }
 
@@ -140,10 +192,11 @@ class _StoreShellState extends State<StoreShell> {
     }
 
     return StoreScope(
-      apiClient: _apiClient,
+      apiClient: _scopedApiClient,
       ordersRepository: _ordersRepository,
       productsRepository: _productsRepository,
       categoriesRepository: _categoriesRepository,
+      bannerRepository: _bannerRepository,
       authRepository: _authRepository,
       currentUser: _currentUser,
       storeId: storeId,
