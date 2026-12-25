@@ -34,6 +34,7 @@ class StoreProductsScreen extends StatefulWidget {
 
 class _StoreProductsScreenState extends State<StoreProductsScreen> {
   bool _isLoading = true;
+  bool _hasLoadedInitial = false;
   String? _errorMessage;
   List<ProductModel> _products = const [];
   List<StoreCategoryModel> _categories = const [];
@@ -52,7 +53,10 @@ class _StoreProductsScreenState extends State<StoreProductsScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _loadProductsAndCategories();
+    if (!_hasLoadedInitial) {
+      _hasLoadedInitial = true;
+      _loadProductsAndCategories();
+    }
   }
 
   Future<void> _loadProductsAndCategories() async {

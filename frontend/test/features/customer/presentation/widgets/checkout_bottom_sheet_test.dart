@@ -535,5 +535,97 @@ void main() {
         expect(mockOrderRepository.lastRedeemPointsParam, equals(15));
       },
     );
+
+    testWidgets(
+      'loyalty regression: avoids IEEE-754 off-by-one floor truncation and displays available, eligible, redeemed, and remaining points',
+      (tester) async {
+        setupViewport(tester);
+        // subtotal is 10.00 SAR; maxDiscountPercent is 30% => 3.00 SAR cap => exact 30 pts!
+        // Previously (3.0 / 0.1).floor() in IEEE-754 could yield 29 pts instead of 30 pts.
+        const exactCart = CartModel(
+          userId: 'usr-123',
+          storeId: 'store-1',
+          store: CartStoreRef(id: 'store-1', name: 'eSOuQ Olaya Flagship'),
+          items: [
+            CartItemModel(
+              itemId: 'prod-1',
+              name: 'Premium Dates 1kg',
+              price: 10.0,
+              quantity: 1,
+            ),
+          ],
+          subtotal: 10.0,
+        );
+        mockOrderRepository.pointsInfoToReturn = const CustomerPointsInfo(
+          isEnabled: true,
+          pointsPerCurrencyUnit: 0.10,
+          balance: 50,
+          maxDiscountPercent: 30.0,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(
+              body: CheckoutBottomSheet(
+                cart: exactCart,
+                storeId: 'store-1',
+                storeName: 'eSOuQ Olaya Flagship',
+                orderRepository: mockOrderRepository,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Available: 50 pts (worth 5.00 SAR)'), findsOneWidget);
+        expect(find.text('Eligible for this order: 30 pts'), findsOneWidget);
+        expect(
+          find.text('Limited to 30% of order subtotal'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byKey(const Key('checkout_use_points_switch')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Redeeming 30 pts (-3.00 SAR)'), findsOneWidget);
+        expect(
+          find.text('Remaining after order: 20 pts (not eligible on this order)'),
+          findsOneWidget,
+        );
+
+        await tester.enterText(
+          find.byKey(const Key('checkout_delivery_address_input')),
+          'Olaya St, Riyadh',
+        );
+        await tester.tap(find.byKey(const Key('checkout_place_order_button')));
+        await tester.pumpAndSettle();
+
+        expect(mockOrderRepository.lastRedeemPointsParam, equals(30));
+      },
+    );
+
+    testWidgets(
+      'shows 0 pts remaining without ineligible note when full balance is redeemed',
+      (tester) async {
+        setupViewport(tester);
+        mockOrderRepository.pointsInfoToReturn = const CustomerPointsInfo(
+          isEnabled: true,
+          pointsPerCurrencyUnit: 0.10, // 10 pts = 1 SAR
+          balance: 30, // 30 pts = 3.00 SAR <= subtotal 3.35
+        );
+
+        await tester.pumpWidget(buildCheckoutHost());
+        await tester.tap(find.text('Open Checkout'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('checkout_use_points_switch')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Redeeming 30 pts (-3.00 SAR)'), findsOneWidget);
+        expect(find.text('Remaining after order: 0 pts'), findsOneWidget);
+        expect(find.textContaining('not eligible on this order'), findsNothing);
+      },
+    );
   });
 }

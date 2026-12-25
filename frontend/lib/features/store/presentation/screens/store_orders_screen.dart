@@ -22,8 +22,10 @@ class StoreOrdersScreen extends StatefulWidget {
 
 class _StoreOrdersScreenState extends State<StoreOrdersScreen> {
   bool _isLoading = true;
+  bool _hasLoadedInitial = false;
   String? _errorMessage;
   List<OrderModel> _orders = const [];
+  final Map<String, OrderStatus> _updatingOrders = {};
   String _selectedStatusFilter = 'ALL';
   String _searchQuery = '';
 
@@ -36,7 +38,10 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _loadOrders();
+    if (!_hasLoadedInitial) {
+      _hasLoadedInitial = true;
+      _loadOrders();
+    }
   }
 
   Future<void> _loadOrders() async {
@@ -82,6 +87,12 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen> {
     OrderModel order,
     OrderStatus newStatus,
   ) async {
+    if (_updatingOrders.containsKey(order.id)) return;
+
+    setState(() {
+      _updatingOrders[order.id] = newStatus;
+    });
+
     final result = await _ordersRepo.updateOrderStatus(
       orderId: order.id,
       status: newStatus,
@@ -89,11 +100,16 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen> {
 
     if (!mounted) return;
 
+    setState(() {
+      _updatingOrders.remove(order.id);
+      if (result.isSuccess) {
+        final updated = result.dataOrNull!;
+        _orders = _orders.map((o) => o.id == updated.id ? updated : o).toList();
+      }
+    });
+
     if (result.isSuccess) {
       final updated = result.dataOrNull!;
-      setState(() {
-        _orders = _orders.map((o) => o.id == updated.id ? updated : o).toList();
-      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -353,9 +369,12 @@ class _StoreOrdersScreenState extends State<StoreOrdersScreen> {
         itemCount: displayOrders.length,
         itemBuilder: (context, index) {
           final order = displayOrders[index];
+          final updatingStatus = _updatingOrders[order.id];
           return StoreOrderCard(
             key: Key('store_order_card_${order.id}'),
             order: order,
+            isUpdating: updatingStatus != null,
+            updatingStatus: updatingStatus,
             onTap: () => _openOrderDetails(order),
             onQuickStatusChange: (newStatus) =>
                 _handleQuickStatusChange(order, newStatus),

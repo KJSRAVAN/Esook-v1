@@ -72,6 +72,9 @@ class CartItemTile extends StatelessWidget {
                         ? Image.network(
                             item.imageUrl!,
                             fit: BoxFit.cover,
+                            cacheWidth: 160,
+                            cacheHeight: 160,
+                            gaplessPlayback: true,
                             errorBuilder: (_, __, ___) => _buildFallbackImage(),
                           )
                         : _buildFallbackImage(),

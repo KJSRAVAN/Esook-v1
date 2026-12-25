@@ -180,5 +180,40 @@ void main() {
       expect(find.byKey(const Key('dashboard_retry_button')), findsOneWidget);
       expect(find.text('System Overview'), findsNothing);
     });
+
+    testWidgets(
+      'Management Portals entries show clean titles without unnecessary descriptions',
+      (tester) async {
+        fakeUsersRepo.usersPage = AdminUsersPage(
+          users: testUsers,
+          total: 3,
+          page: 1,
+          limit: 100,
+        );
+        fakeStoresRepo.stores = testStores;
+
+        await tester.pumpWidget(createWidget());
+        await tester.pumpAndSettle();
+
+        expect(find.text('Store Management'), findsOneWidget);
+        expect(find.text('User Directory'), findsOneWidget);
+        expect(find.text('Rider / Driver Management'), findsOneWidget);
+        expect(find.text('Orders Oversight'), findsOneWidget);
+        expect(find.text('Global Banners'), findsOneWidget);
+
+        expect(
+          find.text(
+            'Onboard new supermarket locations, update addresses and status',
+          ),
+          findsNothing,
+        );
+        expect(
+          find.text(
+            'View customer accounts, staff rosters, and role assignments',
+          ),
+          findsNothing,
+        );
+      },
+    );
   });
 }

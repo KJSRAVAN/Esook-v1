@@ -30,8 +30,6 @@ Future<void> main() async {
 
   // Initialize core infrastructure
   final secureStorage = const FlutterSecureStorageImpl();
-  final themeController = ThemeController(secureStorage: secureStorage);
-  await themeController.load();
 
   final apiClient = DefaultApiClient(
     baseUrl: config.apiBaseUrl,
@@ -58,7 +56,6 @@ Future<void> main() async {
       apiClient: apiClient,
       authRepository: authRepository,
       pushService: pushService,
-      themeController: themeController,
     ),
   );
 }
@@ -94,7 +91,6 @@ class _EsouqAppState extends State<EsouqApp> with WidgetsBindingObserver {
   StreamSubscription<PushNotificationMessage>? _openedNotificationSub;
   NotificationNavigationHandler? _notificationNavigationHandler;
   AuthRepository? _ownedAuthRepository;
-  ThemeController? _ownedThemeController;
 
   AuthRepository get _effectiveAuthRepository =>
       widget.authRepository ??
@@ -104,17 +100,10 @@ class _EsouqAppState extends State<EsouqApp> with WidgetsBindingObserver {
         pushService: widget.pushService,
       ));
 
-  ThemeController get _effectiveThemeController =>
-      widget.themeController ??
-      (_ownedThemeController ??= ThemeController(
-        secureStorage: widget.secureStorage,
-      )..load());
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _effectiveThemeController;
     _notificationNavigationHandler = NotificationNavigationHandler(
       navigatorKey: _navigatorKey,
       secureStorage: widget.secureStorage,
@@ -157,39 +146,30 @@ class _EsouqAppState extends State<EsouqApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _foregroundMessageSub?.cancel();
     _openedNotificationSub?.cancel();
-    _ownedThemeController?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final effectiveAuthRepository = _effectiveAuthRepository;
-    final themeController = _effectiveThemeController;
 
-    return ThemeScope(
-      controller: themeController,
-      child: AuthScope(
-        repository: effectiveAuthRepository,
-        pushService: widget.pushService,
-        bannerRepository: BannerRepositoryImpl(apiClient: widget.apiClient),
-        child: ListenableBuilder(
-          listenable: themeController,
-          builder: (context, _) => MaterialApp(
-            title: AppConstants.appName,
-            navigatorKey: _navigatorKey,
-            navigatorObservers: [
-              if (_notificationNavigationHandler != null)
-                _notificationNavigationHandler!.navigatorObserver,
-            ],
-            scaffoldMessengerKey: _scaffoldMessengerKey,
-            debugShowCheckedModeBanner: false,
-            theme: AppTheme.lightTheme,
-            darkTheme: AppTheme.darkTheme,
-            themeMode: themeController.themeMode,
-            initialRoute: AppRoutes.initial,
-            onGenerateRoute: AppRouter.onGenerateRoute,
-          ),
-        ),
+    return AuthScope(
+      repository: effectiveAuthRepository,
+      pushService: widget.pushService,
+      bannerRepository: BannerRepositoryImpl(apiClient: widget.apiClient),
+      child: MaterialApp(
+        title: AppConstants.appName,
+        navigatorKey: _navigatorKey,
+        navigatorObservers: [
+          if (_notificationNavigationHandler != null)
+            _notificationNavigationHandler!.navigatorObserver,
+        ],
+        scaffoldMessengerKey: _scaffoldMessengerKey,
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.lightTheme,
+        themeMode: ThemeMode.light,
+        initialRoute: AppRoutes.initial,
+        onGenerateRoute: AppRouter.onGenerateRoute,
       ),
     );
   }

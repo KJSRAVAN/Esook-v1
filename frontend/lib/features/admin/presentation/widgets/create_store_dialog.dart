@@ -254,7 +254,7 @@ class _CreateStoreDialogState extends State<CreateStoreDialog> {
                       return null;
                     },
                   ),
-                  const SizedBox(height: AppDimensions.spacingSm),
+                  const SizedBox(height: AppDimensions.spacingMd),
 
                   // Delivery Area Dropdown (live GET /stores/areas + Saudi cities + manual entry)
                   StoreAreaDropdownField(
@@ -269,7 +269,7 @@ class _CreateStoreDialogState extends State<CreateStoreDialog> {
                     onRetry: _loadAreas,
                     onChanged: (val) => setState(() => _selectedAreaId = val),
                   ),
-                  const SizedBox(height: AppDimensions.spacingSm),
+                  const SizedBox(height: AppDimensions.spacingMd),
 
                   // Address
                   AuthTextField(
@@ -280,7 +280,7 @@ class _CreateStoreDialogState extends State<CreateStoreDialog> {
                     prefixIcon: Icons.map_outlined,
                     enabled: !_isSubmitting,
                   ),
-                  const SizedBox(height: AppDimensions.spacingSm),
+                  const SizedBox(height: AppDimensions.spacingMd),
 
                   // Phone
                   AuthTextField(

@@ -62,6 +62,8 @@ class ProductCard extends StatelessWidget {
                         ? Image.network(
                             product.imageUrl!,
                             fit: BoxFit.cover,
+                            cacheWidth: 400,
+                            gaplessPlayback: true,
                             errorBuilder: (_, __, ___) => _buildFallbackImage(),
                             loadingBuilder: (context, child, loadingProgress) {
                               if (loadingProgress == null) return child;

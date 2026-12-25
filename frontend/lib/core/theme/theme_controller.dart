@@ -1,71 +1,23 @@
 import 'package:flutter/material.dart';
 
-import '../constants/storage_keys.dart';
 import '../storage/secure_storage.dart';
 
-/// Persisted Dark/Light mode controller shared across the application root.
+/// Light-only theme controller retained for backward constructor compatibility.
 class ThemeController extends ChangeNotifier {
-  final SecureStorage? _secureStorage;
-  ThemeMode _themeMode;
-
   ThemeController({
     SecureStorage? secureStorage,
     ThemeMode initialThemeMode = ThemeMode.light,
-  }) : _secureStorage = secureStorage,
-       _themeMode = initialThemeMode;
+  });
 
-  ThemeMode get themeMode => _themeMode;
+  ThemeMode get themeMode => ThemeMode.light;
 
-  bool get isDarkMode => _themeMode == ThemeMode.dark;
+  bool get isDarkMode => false;
 
-  /// Restores persisted theme preference from local/secure storage.
-  Future<void> load() async {
-    final storage = _secureStorage;
-    if (storage == null) return;
+  Future<void> load() async {}
 
-    try {
-      final raw = await storage.read(key: StorageKeys.themeMode);
-      final parsed = _parseThemeMode(raw);
-      if (parsed != null && parsed != _themeMode) {
-        _themeMode = parsed;
-        notifyListeners();
-      }
-    } catch (_) {
-      // Fall back cleanly to current theme mode when storage is unavailable.
-    }
-  }
+  Future<void> setThemeMode(ThemeMode mode) async {}
 
-  /// Updates theme immediately and persists selection for subsequent app launches.
-  Future<void> setThemeMode(ThemeMode mode) async {
-    final normalized =
-        mode == ThemeMode.dark ? ThemeMode.dark : ThemeMode.light;
-    if (_themeMode != normalized) {
-      _themeMode = normalized;
-      notifyListeners();
-    }
-
-    final storage = _secureStorage;
-    if (storage == null) return;
-
-    try {
-      await storage.write(
-        key: StorageKeys.themeMode,
-        value: normalized == ThemeMode.dark ? 'dark' : 'light',
-      );
-    } catch (_) {
-      // Keep updated in-memory theme even if persistence write fails.
-    }
-  }
-
-  Future<void> toggleDarkMode(bool enabled) =>
-      setThemeMode(enabled ? ThemeMode.dark : ThemeMode.light);
-
-  static ThemeMode? _parseThemeMode(String? raw) {
-    final normalized = raw?.trim().toLowerCase();
-    if (normalized == 'dark') return ThemeMode.dark;
-    if (normalized == 'light') return ThemeMode.light;
-    return null;
-  }
+  Future<void> toggleDarkMode(bool enabled) async {}
 }
 
 /// Inherited notifier exposing [ThemeController] throughout the widget tree.

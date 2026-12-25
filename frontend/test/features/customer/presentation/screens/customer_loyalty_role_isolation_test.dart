@@ -82,8 +82,11 @@ class FakeRiderRepo implements RiderRepository {
   Future<Result<RiderOrderModel?>> getActiveOrder() async =>
       Result.success(null);
   @override
-  Future<Result<List<RiderOrderModel>>> getHistory() async =>
-      Result.success([]);
+  Future<Result<List<RiderOrderModel>>> getHistory({
+    int page = 1,
+    int limit = 20,
+    String? status,
+  }) async => Result.success([]);
   @override
   Future<Result<bool>> toggleAvailability(bool isOnline) async =>
       Result.success(true);

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/location/address_geocoding_service.dart';
+import '../../../../core/location/location_service.dart';
+import '../../../../core/storage/flutter_secure_storage_impl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -22,6 +25,8 @@ class CheckoutBottomSheet extends StatefulWidget {
   final String? storeName;
   final OrderRepository orderRepository;
   final CustomerAddressRepository? addressRepository;
+  final LocationService? locationService;
+  final AddressGeocodingService? geocodingService;
   final String currency;
   final ValueChanged<OrderModel>? onOrderSuccess;
 
@@ -32,6 +37,8 @@ class CheckoutBottomSheet extends StatefulWidget {
     this.storeName,
     required this.orderRepository,
     this.addressRepository,
+    this.locationService,
+    this.geocodingService,
     this.currency = AppConstants.defaultCurrency,
     this.onOrderSuccess,
   });
@@ -43,6 +50,8 @@ class CheckoutBottomSheet extends StatefulWidget {
     String? storeName,
     required OrderRepository orderRepository,
     CustomerAddressRepository? addressRepository,
+    LocationService? locationService,
+    AddressGeocodingService? geocodingService,
     String currency = AppConstants.defaultCurrency,
     ValueChanged<OrderModel>? onOrderSuccess,
   }) {
@@ -58,6 +67,8 @@ class CheckoutBottomSheet extends StatefulWidget {
         storeName: storeName,
         orderRepository: orderRepository,
         addressRepository: effectiveAddressRepo,
+        locationService: locationService,
+        geocodingService: geocodingService,
         currency: currency,
         onOrderSuccess: onOrderSuccess,
       ),
@@ -70,12 +81,17 @@ class CheckoutBottomSheet extends StatefulWidget {
 
 class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
   final _formKey = GlobalKey<FormState>();
+  final _buildingController = TextEditingController();
   final _addressController = TextEditingController();
+  final _landmarkController = TextEditingController();
   final _notesController = TextEditingController();
 
   FulfillmentType _fulfillment = FulfillmentType.delivery;
   PaymentMethod _paymentMethod = PaymentMethod.cash;
   bool _isSubmitting = false;
+  bool _isDetectingLocation = false;
+  String? _locationStatusMessage;
+  bool _isLocationPermanentlyDenied = false;
   String? _errorMessage;
   late final String _idempotencyKey;
   CustomerPointsInfo? _pointsInfo;
@@ -84,12 +100,22 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
   int? _customPointsToRedeem;
 
   CustomerAddressRepository? _resolvedAddressRepo;
+  LocationService? _ownedLocationService;
   bool _addressesInitialized = false;
   bool _isLoadingAddresses = false;
   List<CustomerAddressModel> _savedAddresses = const [];
   String? _selectedSavedAddressId;
   bool _saveThisAddress = false;
   String _saveAddressLabel = 'Home';
+
+  LocationService get _locationService =>
+      widget.locationService ??
+      (_ownedLocationService ??= LocationService(
+        secureStorage: const FlutterSecureStorageImpl(),
+      ));
+
+  AddressGeocodingService get _geocodingService =>
+      widget.geocodingService ?? const AddressGeocodingService();
 
   @override
   void initState() {
@@ -123,10 +149,18 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
     setState(() {
       _isLoadingAddresses = false;
       _savedAddresses = list;
-      if (_addressController.text.trim().isEmpty && list.isNotEmpty) {
-        final preferred = list.first;
+      if (_addressController.text.trim().isEmpty &&
+          _buildingController.text.trim().isEmpty &&
+          list.isNotEmpty) {
+        final preferred = list.firstWhere(
+          (a) => a.isDefault,
+          orElse: () => list.first,
+        );
         _selectedSavedAddressId = preferred.id;
-        _addressController.text = preferred.address;
+        final parsed = DeliveryAddressParts.parse(preferred.address);
+        _buildingController.text = parsed.building;
+        _addressController.text = parsed.street;
+        _landmarkController.text = parsed.landmark;
         _saveThisAddress = false;
       }
     });
@@ -163,6 +197,24 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
     }
   }
 
+  int _discountCentsForPoints(int pts) {
+    if (pts <= 0 || _pointsInfo == null) return 0;
+    final rawDiscount = pts * _pointsInfo!.monetaryValueOfOnePoint;
+    return (rawDiscount * 100.0).round();
+  }
+
+  int get _maxDiscountAllowedCents {
+    final subtotalCents = (widget.cart.subtotal * 100.0 + 1e-6).round();
+    if (_pointsInfo == null || _pointsInfo!.maxDiscountPercent >= 100.0) {
+      return subtotalCents;
+    }
+    final pctCents =
+        (widget.cart.subtotal * (_pointsInfo!.maxDiscountPercent / 100.0) * 100.0 +
+                1e-6)
+            .round();
+    return pctCents < subtotalCents ? pctCents : subtotalCents;
+  }
+
   int get _maxEligiblePoints {
     if (_pointsInfo == null ||
         !_pointsInfo!.isEnabled ||
@@ -173,32 +225,33 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
       return 0;
     }
 
-    final subtotal = widget.cart.subtotal;
     final valueOfOnePoint = _pointsInfo!.monetaryValueOfOnePoint;
     if (valueOfOnePoint <= 0) return 0;
 
-    int points = _pointsInfo!.balance;
-
+    var points = _pointsInfo!.balance;
     if (_pointsInfo!.maxPointsPerOrder != null &&
         points > _pointsInfo!.maxPointsPerOrder!) {
       points = _pointsInfo!.maxPointsPerOrder!;
     }
 
-    if (_pointsInfo!.maxDiscountPercent < 100.0) {
-      final maxAllowedDiscount =
-          subtotal * (_pointsInfo!.maxDiscountPercent / 100.0);
-      final maxPointsForDiscount = (maxAllowedDiscount / valueOfOnePoint).floor();
-      if (points > maxPointsForDiscount) {
-        points = maxPointsForDiscount;
-      }
+    final allowedCents = _maxDiscountAllowedCents;
+    var capByValue = (allowedCents / (valueOfOnePoint * 100.0) + 1e-9).floor();
+    while (capByValue < points &&
+        _discountCentsForPoints(capByValue + 1) <= allowedCents) {
+      capByValue++;
+    }
+    while (capByValue > 0 &&
+        _discountCentsForPoints(capByValue) > allowedCents) {
+      capByValue--;
     }
 
-    final availableWorth = points * valueOfOnePoint;
-    if (availableWorth <= subtotal) {
-      return points;
-    } else {
-      return (subtotal / valueOfOnePoint).floor();
+    if (points > capByValue) {
+      points = capByValue;
     }
+    if (points < _pointsInfo!.minPointsToRedeem) {
+      return 0;
+    }
+    return points;
   }
 
   int get _pointsToRedeem {
@@ -211,18 +264,49 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
     return maxPts;
   }
 
+  String? get _pointsMinThresholdWarning {
+    if (!_usePoints || _pointsInfo == null) return null;
+    final minReq = _pointsInfo!.minPointsToRedeem;
+    if (minReq > 0 && _pointsToRedeem > 0 && _pointsToRedeem < minReq) {
+      return 'Minimum $minReq pts required to redeem';
+    }
+    return null;
+  }
+
+  String? get _pointsEligibilityNote {
+    if (_pointsInfo == null ||
+        !_pointsInfo!.isEnabled ||
+        _pointsInfo!.balance <= 0) {
+      return null;
+    }
+    final eligible = _maxEligiblePoints;
+    if (eligible >= _pointsInfo!.balance) return null;
+    if (_pointsInfo!.maxPointsPerOrder != null &&
+        _pointsInfo!.balance > _pointsInfo!.maxPointsPerOrder! &&
+        eligible == _pointsInfo!.maxPointsPerOrder) {
+      return 'Limited by store max ${_pointsInfo!.maxPointsPerOrder} pts per order';
+    }
+    if (_pointsInfo!.maxDiscountPercent < 100.0) {
+      return 'Limited to ${_pointsInfo!.maxDiscountPercent.toStringAsFixed(_pointsInfo!.maxDiscountPercent == _pointsInfo!.maxDiscountPercent.roundToDouble() ? 0 : 1)}% of order subtotal';
+    }
+    return 'Limited to payable order subtotal';
+  }
+
   String get _conversionRateDisplay {
     if (_pointsInfo == null) return '';
     final val = _pointsInfo!.monetaryValueOfOnePoint;
     if (val <= 0) return '';
-    final ptsPerSar = (1.0 / val).round();
-    return '$ptsPerSar pts = 1 ${widget.currency}';
+    final ptsPerSar = 1.0 / val;
+    final ptsText = (ptsPerSar - ptsPerSar.round()).abs() < 1e-6
+        ? '${ptsPerSar.round()}'
+        : ptsPerSar.toStringAsFixed(2);
+    return '$ptsText pts = 1 ${widget.currency}';
   }
 
   double get _pointsDiscountAmount {
     if (_pointsToRedeem == 0 || _pointsInfo == null) return 0.0;
-    final raw = _pointsToRedeem * _pointsInfo!.monetaryValueOfOnePoint;
-    return raw > widget.cart.subtotal ? widget.cart.subtotal : raw;
+    final capped = _discountCentsForPoints(_pointsToRedeem) / 100.0;
+    return capped > widget.cart.subtotal ? widget.cart.subtotal : capped;
   }
 
   double get _payableTotal {
@@ -233,15 +317,101 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
   @override
   void dispose() {
     _customPointsController.dispose();
+    _buildingController.dispose();
     _addressController.dispose();
+    _landmarkController.dispose();
     _notesController.dispose();
     super.dispose();
+  }
+
+  Future<void> _detectCurrentLocation() async {
+    if (_isSubmitting || _isDetectingLocation) return;
+    setState(() {
+      _isDetectingLocation = true;
+      _locationStatusMessage = null;
+      _isLocationPermanentlyDenied = false;
+    });
+
+    final perm = await _locationService.requestPermission(userInitiated: true);
+    if (!mounted) return;
+
+    if (perm == LocationPermissionState.permanentlyDenied) {
+      setState(() {
+        _isDetectingLocation = false;
+        _isLocationPermanentlyDenied = true;
+        _locationStatusMessage =
+            'Location access is blocked in settings. Please enter your address manually.';
+      });
+      return;
+    }
+
+    if (perm != LocationPermissionState.granted) {
+      setState(() {
+        _isDetectingLocation = false;
+        _locationStatusMessage =
+            'Location permission denied. Please enter your address manually.';
+      });
+      return;
+    }
+
+    final lookup = await _locationService.getCurrentCoordinatesWithStatus(
+      timeout: const Duration(seconds: 6),
+    );
+    if (!mounted) return;
+
+    if (!lookup.isSuccess) {
+      setState(() {
+        _isDetectingLocation = false;
+        _locationStatusMessage =
+            lookup.message ??
+            'Could not detect location. Please enter your address manually.';
+      });
+      return;
+    }
+
+    final coords = lookup.coordinates!;
+    final geocoded = await _geocodingService.reverseGeocode(
+      coords.latitude,
+      coords.longitude,
+    );
+    if (!mounted) return;
+
+    if (geocoded == null || !geocoded.hasUsableText) {
+      setState(() {
+        _isDetectingLocation = false;
+        _locationStatusMessage =
+            'Location found, but street details could not be resolved. Please enter your address manually.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isDetectingLocation = false;
+      _selectedSavedAddressId = null;
+      if ((geocoded.houseOrBuilding ?? '').isNotEmpty) {
+        _buildingController.text = geocoded.houseOrBuilding!;
+      }
+      if (geocoded.streetAndArea.isNotEmpty) {
+        _addressController.text = geocoded.streetAndArea;
+      }
+      if ((geocoded.landmark ?? '').isNotEmpty) {
+        _landmarkController.text = geocoded.landmark!;
+      }
+      _locationStatusMessage =
+          'Address populated from your current location. Review details before placing your order.';
+    });
   }
 
   Future<void> _placeOrder() async {
     if (_isSubmitting) return;
 
     if (_formKey.currentState?.validate() != true) {
+      return;
+    }
+
+    final minWarning = _pointsMinThresholdWarning;
+    if (minWarning != null) {
+      setState(() => _errorMessage = minWarning);
       return;
     }
 
@@ -265,8 +435,13 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
         )
         .toList();
 
+    final formattedAddress = DeliveryAddressParts.format(
+      building: _buildingController.text,
+      street: _addressController.text,
+      landmark: _landmarkController.text,
+    );
     final deliveryAddr = _fulfillment == FulfillmentType.delivery
-        ? _addressController.text.trim()
+        ? formattedAddress
         : null;
 
     final result = await widget.orderRepository.createOrder(
@@ -286,6 +461,7 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
 
     if (result.isSuccess) {
       final order = result.dataOrNull!;
+      CustomerScope.pointsNotifierOf(context)?.loadForStore(targetStoreId);
       final addrRepo = _resolvedAddressRepo;
       if (addrRepo != null &&
           _fulfillment == FulfillmentType.delivery &&
@@ -534,13 +710,89 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
 
                       // Delivery Address Field (Required for delivery)
                       if (_fulfillment == FulfillmentType.delivery) ...[
-                        Text(
-                          'Delivery Address',
-                          style: AppTextStyles.titleMedium.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: context.textPrimaryColor,
-                          ),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              'Delivery Address',
+                              style: AppTextStyles.titleMedium.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: context.textPrimaryColor,
+                              ),
+                            ),
+                            TextButton.icon(
+                              key: const Key('checkout_detect_location_button'),
+                              onPressed:
+                                  (_isSubmitting || _isDetectingLocation)
+                                      ? null
+                                      : _detectCurrentLocation,
+                              icon: _isDetectingLocation
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.my_location_rounded,
+                                      size: 16,
+                                    ),
+                              label: Text(
+                                _isDetectingLocation
+                                    ? 'Detecting...'
+                                    : 'Use Current Location',
+                              ),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.primaryDark,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            ),
+                          ],
                         ),
+                        if (_locationStatusMessage != null) ...[
+                          const SizedBox(height: 4),
+                          Container(
+                            key: const Key('checkout_location_status_banner'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryLight.withValues(
+                                alpha: 0.6,
+                              ),
+                              borderRadius: BorderRadius.circular(
+                                AppDimensions.radiusSm,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _locationStatusMessage!,
+                                    style: AppTextStyles.bodySmall.copyWith(
+                                      color: context.textPrimaryColor,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                                if (_isLocationPermanentlyDenied)
+                                  TextButton(
+                                    onPressed: _locationService.openAppSettings,
+                                    child: const Text('Settings'),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: AppDimensions.spacingXs),
                         if (_isLoadingAddresses)
                           Padding(
@@ -595,9 +847,19 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
                                   onSelected: _isSubmitting
                                       ? null
                                       : (_) {
+                                          final parsed =
+                                              DeliveryAddressParts.parse(
+                                                addr.address,
+                                              );
                                           setState(() {
                                             _selectedSavedAddressId = addr.id;
-                                            _addressController.text = addr.address;
+                                            _buildingController.text =
+                                                parsed.building;
+                                            _addressController.text =
+                                                parsed.street;
+                                            _landmarkController.text =
+                                                parsed.landmark;
+                                            _locationStatusMessage = null;
                                             _saveThisAddress = false;
                                           });
                                         },
@@ -627,7 +889,10 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
                                     : (_) {
                                         setState(() {
                                           _selectedSavedAddressId = null;
+                                          _buildingController.clear();
                                           _addressController.clear();
+                                          _landmarkController.clear();
+                                          _locationStatusMessage = null;
                                         });
                                       },
                               ),
@@ -635,6 +900,25 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
                           ),
                           const SizedBox(height: AppDimensions.spacingSm),
                         ],
+                        TextFormField(
+                          key: const Key('checkout_address_building_input'),
+                          controller: _buildingController,
+                          enabled: !_isSubmitting,
+                          onChanged: (_) {
+                            if (_selectedSavedAddressId != null) {
+                              setState(() => _selectedSavedAddressId = null);
+                            }
+                          },
+                          decoration: const InputDecoration(
+                            labelText: 'House / Flat & Building (Optional)',
+                            hintText: 'e.g. Apt 12, Building 4B',
+                            prefixIcon: Icon(
+                              Icons.apartment_outlined,
+                              color: AppColors.textTertiary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppDimensions.spacingSm),
                         TextFormField(
                           key: const Key('checkout_delivery_address_input'),
                           controller: _addressController,
@@ -644,13 +928,20 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
                               final matched = _savedAddresses.where(
                                 (a) => a.id == _selectedSavedAddressId,
                               );
+                              final formattedNow = DeliveryAddressParts.format(
+                                building: _buildingController.text,
+                                street: value,
+                                landmark: _landmarkController.text,
+                              );
                               if (matched.isEmpty ||
-                                  matched.first.address.trim() != value.trim()) {
+                                  matched.first.address.trim() !=
+                                      formattedNow.trim()) {
                                 setState(() => _selectedSavedAddressId = null);
                               }
                             }
                           },
                           decoration: const InputDecoration(
+                            labelText: 'Street / Area / Delivery Address',
                             hintText: 'e.g. Building 4B, King Fahd Rd, Riyadh',
                             prefixIcon: Icon(
                               Icons.location_on_outlined,
@@ -662,9 +953,36 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
                               if (value == null || value.trim().isEmpty) {
                                 return 'Delivery address is required for delivery orders';
                               }
+                              if (DeliveryAddressParts.format(
+                                    building: _buildingController.text,
+                                    street: value,
+                                    landmark: _landmarkController.text,
+                                  ).length >
+                                  500) {
+                                return 'Address cannot exceed 500 characters';
+                              }
                             }
                             return null;
                           },
+                        ),
+                        const SizedBox(height: AppDimensions.spacingSm),
+                        TextFormField(
+                          key: const Key('checkout_address_landmark_input'),
+                          controller: _landmarkController,
+                          enabled: !_isSubmitting,
+                          onChanged: (_) {
+                            if (_selectedSavedAddressId != null) {
+                              setState(() => _selectedSavedAddressId = null);
+                            }
+                          },
+                          decoration: const InputDecoration(
+                            labelText: 'Landmark (Optional)',
+                            hintText: 'e.g. Near Kingdom Tower',
+                            prefixIcon: Icon(
+                              Icons.place_outlined,
+                              color: AppColors.textTertiary,
+                            ),
+                          ),
                         ),
                         if (_resolvedAddressRepo != null &&
                             _selectedSavedAddressId == null) ...[
@@ -816,6 +1134,13 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
                                           color: AppColors.textSecondary,
                                         ),
                                       )
+                                    else if (_maxEligiblePoints <= 0)
+                                      Text(
+                                        'Available: ${_pointsInfo!.balance} pts — order total is too low to apply points.',
+                                        style: AppTextStyles.bodySmall.copyWith(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      )
                                     else ...[
                                       Text(
                                         'Available: ${_pointsInfo!.balance} pts (worth ${_pointsInfo!.monetaryValue.toStringAsFixed(2)} ${widget.currency})',
@@ -823,6 +1148,26 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
                                           color: AppColors.textSecondary,
                                         ),
                                       ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Eligible for this order: $_maxEligiblePoints pts',
+                                        key: const Key(
+                                          'checkout_eligible_points_text',
+                                        ),
+                                        style: AppTextStyles.bodySmall.copyWith(
+                                          color: AppColors.textPrimary,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                      if (_pointsEligibilityNote != null)
+                                        Text(
+                                          _pointsEligibilityNote!,
+                                          style: AppTextStyles.bodySmall.copyWith(
+                                            color: AppColors.textTertiary,
+                                            fontSize: 10.5,
+                                          ),
+                                        ),
                                       if (_conversionRateDisplay.isNotEmpty) ...[
                                         const SizedBox(height: 2),
                                         Text(
@@ -844,6 +1189,32 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
                                             fontWeight: FontWeight.w700,
                                           ),
                                         ),
+                                        Text(
+                                          _pointsToRedeem == _maxEligiblePoints &&
+                                                  _pointsInfo!.balance >
+                                                      _maxEligiblePoints
+                                              ? 'Remaining after order: ${_pointsInfo!.balance - _pointsToRedeem} pts (not eligible on this order)'
+                                              : 'Remaining after order: ${_pointsInfo!.balance - _pointsToRedeem} pts',
+                                          key: const Key(
+                                            'checkout_remaining_points_text',
+                                          ),
+                                          style: AppTextStyles.bodySmall.copyWith(
+                                            color: AppColors.textSecondary,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                        if (_pointsMinThresholdWarning != null)
+                                          Padding(
+                                            padding: const EdgeInsets.only(top: 2),
+                                            child: Text(
+                                              _pointsMinThresholdWarning!,
+                                              style: AppTextStyles.bodySmall
+                                                  .copyWith(
+                                                    color: AppColors.error,
+                                                    fontSize: 11,
+                                                  ),
+                                            ),
+                                          ),
                                         const SizedBox(height: 6),
                                         Row(
                                           mainAxisSize: MainAxisSize.min,
@@ -906,17 +1277,9 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
                               ),
                               Switch.adaptive(
                                 key: const Key('checkout_use_points_switch'),
-                                value: _usePoints &&
-                                    _pointsInfo!.isEnabled &&
-                                    _pointsInfo!.balance > 0 &&
-                                    _pointsInfo!.balance >=
-                                        _pointsInfo!.minPointsToRedeem,
+                                value: _usePoints && _maxEligiblePoints > 0,
                                 activeTrackColor: AppColors.success,
-                                onChanged: (_isSubmitting ||
-                                        !_pointsInfo!.isEnabled ||
-                                        _pointsInfo!.balance <= 0 ||
-                                        _pointsInfo!.balance <
-                                            _pointsInfo!.minPointsToRedeem)
+                                onChanged: (_isSubmitting || _maxEligiblePoints <= 0)
                                     ? null
                                     : (val) {
                                         setState(() {

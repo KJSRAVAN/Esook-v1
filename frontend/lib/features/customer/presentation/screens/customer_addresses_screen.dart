@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/config/app_config.dart';
 import '../../../../core/constants/storage_keys.dart';
+import '../../../../core/location/address_geocoding_service.dart';
+import '../../../../core/location/location_service.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/storage/flutter_secure_storage_impl.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -17,8 +19,15 @@ import '../widgets/customer_scope.dart';
 /// their persisted delivery addresses (`/users/me/addresses`).
 class CustomerAddressesScreen extends StatefulWidget {
   final CustomerAddressRepository? addressRepository;
+  final LocationService? locationService;
+  final AddressGeocodingService? geocodingService;
 
-  const CustomerAddressesScreen({super.key, this.addressRepository});
+  const CustomerAddressesScreen({
+    super.key,
+    this.addressRepository,
+    this.locationService,
+    this.geocodingService,
+  });
 
   @override
   State<CustomerAddressesScreen> createState() =>
@@ -96,6 +105,11 @@ class _CustomerAddressesScreenState extends State<CustomerAddressesScreen> {
       builder: (_) => _AddressFormDialog(
         repository: repo,
         existing: existing,
+        locationService:
+            widget.locationService ??
+            LocationService(secureStorage: const FlutterSecureStorageImpl()),
+        geocodingService:
+            widget.geocodingService ?? const AddressGeocodingService(),
       ),
     );
 
@@ -461,8 +475,15 @@ class _CustomerAddressesScreenState extends State<CustomerAddressesScreen> {
 class _AddressFormDialog extends StatefulWidget {
   final CustomerAddressRepository repository;
   final CustomerAddressModel? existing;
+  final LocationService locationService;
+  final AddressGeocodingService geocodingService;
 
-  const _AddressFormDialog({required this.repository, this.existing});
+  const _AddressFormDialog({
+    required this.repository,
+    this.existing,
+    required this.locationService,
+    required this.geocodingService,
+  });
 
   @override
   State<_AddressFormDialog> createState() => _AddressFormDialogState();
@@ -471,9 +492,14 @@ class _AddressFormDialog extends StatefulWidget {
 class _AddressFormDialogState extends State<_AddressFormDialog> {
   final _formKey = GlobalKey<FormState>();
   late String _selectedLabel;
+  late final TextEditingController _buildingController;
   late final TextEditingController _addressController;
+  late final TextEditingController _landmarkController;
   late bool _isDefault;
   bool _isSaving = false;
+  bool _isDetectingLocation = false;
+  String? _locationStatusMessage;
+  bool _isLocationPermanentlyDenied = false;
   String? _errorMessage;
 
   bool get _isEdit => widget.existing != null;
@@ -486,16 +512,100 @@ class _AddressFormDialogState extends State<_AddressFormDialog> {
       (l) => l.toLowerCase() == existingLabel.toLowerCase(),
       orElse: () => 'Other',
     );
-    _addressController = TextEditingController(
-      text: widget.existing?.address ?? '',
-    );
+    final parsed = DeliveryAddressParts.parse(widget.existing?.address ?? '');
+    _buildingController = TextEditingController(text: parsed.building);
+    _addressController = TextEditingController(text: parsed.street);
+    _landmarkController = TextEditingController(text: parsed.landmark);
     _isDefault = widget.existing?.isDefault ?? false;
   }
 
   @override
   void dispose() {
+    _buildingController.dispose();
     _addressController.dispose();
+    _landmarkController.dispose();
     super.dispose();
+  }
+
+  Future<void> _detectCurrentLocation() async {
+    if (_isSaving || _isDetectingLocation) return;
+    setState(() {
+      _isDetectingLocation = true;
+      _locationStatusMessage = null;
+      _isLocationPermanentlyDenied = false;
+    });
+
+    final perm = await widget.locationService.requestPermission(
+      userInitiated: true,
+    );
+    if (!mounted) return;
+
+    if (perm == LocationPermissionState.permanentlyDenied) {
+      setState(() {
+        _isDetectingLocation = false;
+        _isLocationPermanentlyDenied = true;
+        _locationStatusMessage =
+            'Location access is blocked in settings. Please enter your address manually.';
+      });
+      return;
+    }
+
+    if (perm != LocationPermissionState.granted) {
+      setState(() {
+        _isDetectingLocation = false;
+        _locationStatusMessage =
+            'Location permission denied. Please enter your address manually.';
+      });
+      return;
+    }
+
+    final lookup = await widget.locationService.getCurrentCoordinatesWithStatus(
+      timeout: const Duration(seconds: 6),
+    );
+    if (!mounted) return;
+
+    if (!lookup.isSuccess) {
+      setState(() {
+        _isDetectingLocation = false;
+        _locationStatusMessage =
+            lookup.message ??
+            'Could not detect location. Please enter your address manually.';
+      });
+      return;
+    }
+
+    final coords = lookup.coordinates!;
+    final geocoded = await widget.geocodingService.reverseGeocode(
+      coords.latitude,
+      coords.longitude,
+    );
+    if (!mounted) return;
+
+    if (geocoded == null || !geocoded.hasUsableText) {
+      setState(() {
+        _isDetectingLocation = false;
+        _locationStatusMessage =
+            'Location found, but street details could not be resolved. Please enter your address manually.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isDetectingLocation = false;
+      if ((geocoded.houseOrBuilding ?? '').isNotEmpty &&
+          _buildingController.text.trim().isEmpty) {
+        _buildingController.text = geocoded.houseOrBuilding!;
+      }
+      if (geocoded.streetAndArea.isNotEmpty) {
+        _addressController.text = geocoded.streetAndArea;
+      }
+      if ((geocoded.landmark ?? '').isNotEmpty &&
+          _landmarkController.text.trim().isEmpty) {
+        _landmarkController.text = geocoded.landmark!;
+      }
+      _locationStatusMessage =
+          'Address details populated from your current location. Review and edit before saving.';
+    });
   }
 
   Future<void> _submit() async {
@@ -505,7 +615,11 @@ class _AddressFormDialogState extends State<_AddressFormDialog> {
     if (_formKey.currentState?.validate() != true) return;
 
     setState(() => _isSaving = true);
-    final addressText = _addressController.text.trim();
+    final addressText = DeliveryAddressParts.format(
+      building: _buildingController.text,
+      street: _addressController.text,
+      landmark: _landmarkController.text,
+    );
 
     final result = _isEdit
         ? await widget.repository.updateAddress(
@@ -545,31 +659,36 @@ class _AddressFormDialogState extends State<_AddressFormDialog> {
           padding: const EdgeInsets.all(AppDimensions.spacingLg),
           child: Form(
             key: _formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _isEdit ? 'Edit Address' : 'Add Address',
-                          style: AppTextStyles.titleMedium.copyWith(
-                            color: context.textPrimaryColor,
-                            fontWeight: FontWeight.w700,
-                          ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _isEdit ? 'Edit Address' : 'Add Address',
+                        style: AppTextStyles.titleMedium.copyWith(
+                          color: context.textPrimaryColor,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                        onPressed: _isSaving
-                            ? null
-                            : () => Navigator.of(context).pop(false),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppDimensions.spacingSm),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                      onPressed: _isSaving
+                          ? null
+                          : () => Navigator.of(context).pop(false),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppDimensions.spacingXs),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
 
                   if (_errorMessage != null) ...[
                     Container(
@@ -630,15 +749,104 @@ class _AddressFormDialogState extends State<_AddressFormDialog> {
                   ),
                   const SizedBox(height: AppDimensions.spacingMd),
 
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        'Address Details',
+                        style: AppTextStyles.labelLarge.copyWith(
+                          color: context.textPrimaryColor,
+                        ),
+                      ),
+                      TextButton.icon(
+                        key: const Key('detect_location_address_button'),
+                        onPressed: (_isSaving || _isDetectingLocation)
+                            ? null
+                            : _detectCurrentLocation,
+                        icon: _isDetectingLocation
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.my_location_rounded, size: 16),
+                        label: Text(
+                          _isDetectingLocation
+                              ? 'Detecting...'
+                              : 'Use Current Location',
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.primaryDark,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_locationStatusMessage != null) ...[
+                    const SizedBox(height: 4),
+                    Container(
+                      key: const Key('address_location_status_banner'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryLight.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(
+                          AppDimensions.radiusSm,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _locationStatusMessage!,
+                              style: AppTextStyles.bodySmall.copyWith(
+                                color: context.textPrimaryColor,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                          if (_isLocationPermanentlyDenied)
+                            TextButton(
+                              onPressed: widget.locationService.openAppSettings,
+                              child: const Text('Settings'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppDimensions.spacingXs),
+
+                  TextFormField(
+                    key: const Key('address_building_input'),
+                    controller: _buildingController,
+                    enabled: !_isSaving,
+                    decoration: const InputDecoration(
+                      labelText: 'House / Flat & Building (Optional)',
+                      hintText: 'e.g. Apt 12, Building 4B',
+                    ),
+                  ),
+                  const SizedBox(height: AppDimensions.spacingSm),
+
                   TextFormField(
                     key: const Key('address_text_input'),
                     controller: _addressController,
                     enabled: !_isSaving,
-                    maxLines: 3,
+                    maxLines: 2,
                     maxLength: 500,
                     decoration: const InputDecoration(
-                      labelText: 'Delivery Address',
-                      hintText: 'e.g. Building 4B, King Fahd Rd, Riyadh',
+                      labelText: 'Street / Area / Delivery Address',
+                      hintText: 'e.g. King Fahd Rd, Al Olaya, Riyadh',
                       alignLabelWithHint: true,
                     ),
                     validator: (value) {
@@ -646,11 +854,27 @@ class _AddressFormDialogState extends State<_AddressFormDialog> {
                       if (trimmed.isEmpty) {
                         return 'Please enter the delivery address';
                       }
-                      if (trimmed.length > 500) {
+                      if (DeliveryAddressParts.format(
+                            building: _buildingController.text,
+                            street: trimmed,
+                            landmark: _landmarkController.text,
+                          ).length >
+                          500) {
                         return 'Address cannot exceed 500 characters';
                       }
                       return null;
                     },
+                  ),
+                  const SizedBox(height: AppDimensions.spacingXs),
+
+                  TextFormField(
+                    key: const Key('address_landmark_input'),
+                    controller: _landmarkController,
+                    enabled: !_isSaving,
+                    decoration: const InputDecoration(
+                      labelText: 'Landmark (Optional)',
+                      hintText: 'e.g. Near Kingdom Tower',
+                    ),
                   ),
                   const SizedBox(height: AppDimensions.spacingXs),
 
@@ -670,41 +894,44 @@ class _AddressFormDialogState extends State<_AddressFormDialog> {
                         ? null
                         : (v) => setState(() => _isDefault = v ?? false),
                   ),
-                  const SizedBox(height: AppDimensions.spacingMd),
-
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: AppDimensions.spacingSm,
-                    runSpacing: AppDimensions.spacingSm,
-                    children: [
-                      TextButton(
-                        onPressed: _isSaving
-                            ? null
-                            : () => Navigator.of(context).pop(false),
-                        child: const Text('Cancel'),
-                      ),
-                      ElevatedButton(
-                        key: const Key('address_save_button'),
-                        onPressed: _isSaving ? null : _submit,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size(0, 44),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 10,
-                          ),
-                        ),
-                        child: Text(
-                          _isSaving
-                              ? 'Saving...'
-                              : (_isEdit ? 'Save Changes' : 'Save Address'),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(height: AppDimensions.spacingSm),
+
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: AppDimensions.spacingSm,
+                  runSpacing: AppDimensions.spacingSm,
+                  children: [
+                    TextButton(
+                      onPressed: _isSaving
+                          ? null
+                          : () => Navigator.of(context).pop(false),
+                      child: const Text('Cancel'),
+                    ),
+                    ElevatedButton(
+                      key: const Key('address_save_button'),
+                      onPressed: _isSaving ? null : _submit,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 10,
+                        ),
+                      ),
+                      child: Text(
+                        _isSaving
+                            ? 'Saving...'
+                            : (_isEdit ? 'Save Changes' : 'Save Address'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),

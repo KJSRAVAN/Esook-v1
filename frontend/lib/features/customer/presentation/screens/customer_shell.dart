@@ -287,9 +287,9 @@ class _CustomerShellState extends State<CustomerShell> {
               storeName: selectedStore?.name,
               storeArea: selectedStore?.area,
               onExploreMarket: () => _onNavigationTabSelected(0),
-              onOrderPlaced: (_) {
+              onOrderPlaced: (order) {
                 _ordersRefreshNotifier.value++;
-                _pointsNotifier.refresh();
+                _pointsNotifier.loadForStore(order.storeId);
                 _onNavigationTabSelected(3);
               },
             ),
@@ -302,7 +302,6 @@ class _CustomerShellState extends State<CustomerShell> {
               pointsNotifier: _pointsNotifier,
               wishlistNotifier: _wishlistNotifier,
               addressRepository: _addressRepository,
-              themeController: widget.themeController,
             ),
           ],
         ),

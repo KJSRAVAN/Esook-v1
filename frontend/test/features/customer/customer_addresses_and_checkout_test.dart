@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:esouq/core/location/address_geocoding_service.dart';
+import 'package:esouq/core/location/location_service.dart';
 import 'package:esouq/core/network/api_client.dart';
 import 'package:esouq/core/network/http_method.dart';
 import 'package:esouq/core/network/http_transport.dart';
@@ -453,5 +455,93 @@ void main() {
         expect(addressRepo.lastCreatedAddress, 'Airport Gate 2, Dammam');
       },
     );
+
+    testWidgets(
+      'detects current location via geocoding, populates house/street/landmark, lets user edit, and saves under Home/Work/Other',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final orderRepo = MockOrderRepository();
+        final addressRepo = _FakeCustomerAddressRepository();
+        final fakeLocation = LocationService(
+          client: _FakeAddressLocationClient(),
+        );
+        final fakeGeocoding = AddressGeocodingService(
+          delegate: (_, __) async => const ReverseGeocodedAddress(
+            houseOrBuilding: 'Building 14',
+            street: 'Olaya St',
+            areaOrCity: 'Al Olaya, Riyadh',
+            landmark: 'Opposite Kingdom Centre',
+          ),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(
+              body: CheckoutBottomSheet(
+                cart: sampleCart,
+                orderRepository: orderRepo,
+                addressRepository: addressRepo,
+                locationService: fakeLocation,
+                geocodingService: fakeGeocoding,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const Key('checkout_detect_location_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Building 14'), findsOneWidget);
+        expect(find.text('Olaya St, Al Olaya, Riyadh'), findsOneWidget);
+        expect(find.text('Opposite Kingdom Centre'), findsOneWidget);
+
+        // User adds apartment/unit number
+        await tester.enterText(
+          find.byKey(const Key('checkout_address_building_input')),
+          'Apt 3, Building 14',
+        );
+        await tester.tap(
+          find.byKey(const Key('checkout_save_address_checkbox')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('checkout_save_label_Work')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('checkout_place_order_button')));
+        await tester.pumpAndSettle();
+
+        const expectedAddress =
+            'Apt 3, Building 14, Olaya St, Al Olaya, Riyadh (Landmark: Opposite Kingdom Centre)';
+        expect(orderRepo.createOrderCallCount, 1);
+        expect(orderRepo.lastDeliveryAddressParam, equals(expectedAddress));
+        expect(addressRepo.createCalls, 1);
+        expect(addressRepo.lastCreatedLabel, 'Work');
+        expect(addressRepo.lastCreatedAddress, expectedAddress);
+      },
+    );
   });
+}
+
+class _FakeAddressLocationClient implements LocationPlatformClient {
+  @override
+  Future<LocationCoordinates?> getCurrentCoordinates() async =>
+      const LocationCoordinates(latitude: 24.7136, longitude: 46.6753);
+
+  @override
+  Future<LocationPermissionState> getPermissionStatus() async =>
+      LocationPermissionState.granted;
+
+  @override
+  Future<bool> openAppSettings() async => true;
+
+  @override
+  Future<LocationPermissionState> requestPermission() async =>
+      LocationPermissionState.granted;
 }

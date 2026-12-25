@@ -68,6 +68,10 @@ abstract interface class AuthRepository {
   /// Only [name] and [email] are accepted by the backend.
   Future<Result<UserModel>> updateProfile({String? name, String? email});
 
+  /// Permanently delete/anonymize the authenticated user's account (`DELETE /users/me`).
+  /// Clears local session credentials only on server success.
+  Future<Result<void>> deleteAccount();
+
   /// Clear stored credentials and session state.
   Future<void> logout();
 }

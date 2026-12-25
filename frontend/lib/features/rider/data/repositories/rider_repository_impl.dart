@@ -164,9 +164,22 @@ class RiderRepositoryImpl implements RiderRepository {
   }
 
   @override
-  Future<Result<List<RiderOrderModel>>> getHistory() async {
+  Future<Result<List<RiderOrderModel>>> getHistory({
+    int page = 1,
+    int limit = 20,
+    String? status,
+  }) async {
     try {
-      final response = await _apiClient.get<dynamic>('/drivers/orders/history');
+      final cleanStatus = status?.trim();
+      final response = await _apiClient.get<dynamic>(
+        '/drivers/orders/history',
+        queryParameters: {
+          'page': page.toString(),
+          'limit': limit.toString(),
+          if (cleanStatus != null && cleanStatus.isNotEmpty)
+            'status': cleanStatus,
+        },
+      );
       final dynamic rawData = response.data;
       final List<dynamic> rawList;
 

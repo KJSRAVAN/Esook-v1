@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -22,6 +23,8 @@ import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.Locale
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -91,6 +94,11 @@ class MainActivity : FlutterActivity() {
                 }
                 "getCurrentLocation" -> {
                     getCurrentLocation(result)
+                }
+                "reverseGeocode" -> {
+                    val lat = call.argument<Double>("lat")
+                    val lng = call.argument<Double>("lng")
+                    reverseGeocode(lat, lng, result)
                 }
                 "openAppSettings" -> {
                     result.success(openAppDetailsSettings())
@@ -359,7 +367,7 @@ class MainActivity : FlutterActivity() {
         }
 
         try {
-            handler.postDelayed(timeoutRunnable, 10000L)
+            handler.postDelayed(timeoutRunnable, 4500L)
             @Suppress("DEPRECATION")
             manager.requestSingleUpdate(activeProvider, listener, Looper.getMainLooper())
         } catch (e: Exception) {
@@ -376,6 +384,58 @@ class MainActivity : FlutterActivity() {
                 } else {
                     result.error("LOCATION_ERROR", e.message ?: "Failed to read location", null)
                 }
+            }
+        }
+    }
+
+    private fun reverseGeocode(lat: Double?, lng: Double?, result: MethodChannel.Result) {
+        if (lat == null || lng == null || !Geocoder.isPresent()) {
+            result.success(null)
+            return
+        }
+
+        val mainHandler = Handler(Looper.getMainLooper())
+        Executors.newSingleThreadExecutor().execute {
+            try {
+                val geocoder = Geocoder(this, Locale.getDefault())
+                @Suppress("DEPRECATION")
+                val addresses = geocoder.getFromLocation(lat, lng, 1)
+                val first = addresses?.firstOrNull()
+                if (first == null) {
+                    mainHandler.post { result.success(null) }
+                    return@execute
+                }
+
+                val houseOrBuilding = listOfNotNull(
+                    first.subThoroughfare?.trim()?.takeIf { it.isNotEmpty() },
+                    first.featureName?.trim()?.takeIf {
+                        it.isNotEmpty() && it != first.thoroughfare && it != first.locality
+                    },
+                ).distinct().joinToString(", ").takeIf { it.isNotEmpty() }
+
+                val street = listOfNotNull(
+                    first.thoroughfare?.trim()?.takeIf { it.isNotEmpty() },
+                    first.subLocality?.trim()?.takeIf { it.isNotEmpty() },
+                ).distinct().joinToString(", ").takeIf { it.isNotEmpty() }
+
+                val areaOrCity = listOfNotNull(
+                    first.locality?.trim()?.takeIf { it.isNotEmpty() },
+                    first.adminArea?.trim()?.takeIf {
+                        it.isNotEmpty() && it != first.locality
+                    },
+                ).distinct().joinToString(", ").takeIf { it.isNotEmpty() }
+
+                mainHandler.post {
+                    result.success(
+                        mapOf(
+                            "houseOrBuilding" to houseOrBuilding,
+                            "street" to street,
+                            "areaOrCity" to areaOrCity,
+                        ),
+                    )
+                }
+            } catch (_: Exception) {
+                mainHandler.post { result.success(null) }
             }
         }
     }

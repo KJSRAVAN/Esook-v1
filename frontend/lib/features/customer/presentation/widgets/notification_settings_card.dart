@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../../../core/notifications/fcm_push_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
-import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/theme/app_theme.dart';
 
 /// Account Settings card separating real OS notification permission status
@@ -154,27 +153,13 @@ class _NotificationSettingsCardState extends State<NotificationSettingsCard>
                 ),
                 const SizedBox(width: AppDimensions.spacingSm),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Notification Settings',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: context.textPrimaryColor,
-                        ),
-                      ),
-                      Text(
-                        _statusDescription(_status),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.bodySmall.copyWith(
-                          color: context.textSecondaryColor,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    'Notification Settings',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: context.textPrimaryColor,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -249,74 +234,10 @@ class _NotificationSettingsCardState extends State<NotificationSettingsCard>
                 ),
               ),
             ],
-
-            const SizedBox(height: 8),
-            const Divider(height: 1),
-            const SizedBox(height: 6),
-
-            // In-app preferences separated cleanly from device permission
-            Row(
-              key: const Key('notification_order_updates_row'),
-              children: [
-                const Icon(
-                  Icons.local_shipping_outlined,
-                  size: 14,
-                  color: AppColors.textSecondary,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    _status == NotificationPermissionState.granted
-                        ? 'Order Updates: Active via push notifications'
-                        : 'Order Updates: Requires device permission',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppColors.textSecondary,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 3),
-            const Row(
-              key: Key('notification_promotions_row'),
-              children: [
-                Icon(
-                  Icons.campaign_outlined,
-                  size: 14,
-                  color: AppColors.textTertiary,
-                ),
-                SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Promotional Alerts: Not configured on server',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: AppColors.textTertiary,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
           ],
         ),
       ),
     );
-  }
-
-  String _statusDescription(NotificationPermissionState state) {
-    switch (state) {
-      case NotificationPermissionState.granted:
-        return 'Push alerts enabled on this device';
-      case NotificationPermissionState.denied:
-        return 'Disabled — tap Enable for order updates';
-      case NotificationPermissionState.permanentlyDenied:
-        return 'Blocked in Android Settings';
-      case NotificationPermissionState.unavailable:
-        return 'Unavailable on this platform/build';
-    }
   }
 
   ({String label, Color backgroundColor, Color textColor}) _badgeStyle(

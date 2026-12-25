@@ -49,17 +49,26 @@ class BannerImageCache {
   }
 
   /// Generates a stable filesystem-safe key combining [url] and [cacheVersion].
+  ///
+  /// Uses two independent 32-bit hashes (FNV-1a + DJB2) with JavaScript-safe
+  /// integer arithmetic so keys are identical and collision-resistant on both
+  /// native VM (Android/iOS) and Flutter Web (`dart2js`).
   static String buildCacheKey(String url, {String? cacheVersion}) {
     final raw = cacheVersion != null && cacheVersion.isNotEmpty
         ? '$url#v=$cacheVersion'
         : url;
-    // FNV-1a 64-bit hash + length suffix to keep keys short and collision-resistant
-    var hash = 0xcbf29ce484222325;
+    var h1 = 0x811c9dc5; // FNV-1a 32-bit offset basis
+    var h2 = 5381; // DJB2 32-bit seed
     for (final byte in utf8.encode(raw)) {
-      hash ^= byte;
-      hash = (hash * 0x100000001b3) & 0x7fffffffffffffff;
+      h1 ^= byte;
+      // Multiply by 0x01000193 (16777619) safely within JS 53-bit precision
+      final h1Low = (h1 & 0xffff) * 0x01000193;
+      final h1High = ((h1 >>> 16) * 0x01000193) << 16;
+      h1 = (h1Low + h1High) & 0xffffffff;
+
+      h2 = (((h2 << 5) + h2) ^ byte) & 0xffffffff;
     }
-    return 'img_${hash.toRadixString(16)}_${raw.length}';
+    return 'img_${h1.toRadixString(16).padLeft(8, '0')}_${h2.toRadixString(16).padLeft(8, '0')}_${raw.length}';
   }
 
   /// Returns true when raw [bytes] carry a `GIF87a` or `GIF89a` header.

@@ -86,3 +86,78 @@ class CustomerAddressModel {
       address.hashCode ^
       isDefault.hashCode;
 }
+
+/// Structured representation of a customer delivery address for form editing
+/// and reverse-geocoded prefill while persisting cleanly in the single
+/// backend `address` string field (max 500 chars).
+class DeliveryAddressParts {
+  final String building;
+  final String street;
+  final String landmark;
+
+  const DeliveryAddressParts({
+    this.building = '',
+    required this.street,
+    this.landmark = '',
+  });
+
+  static final RegExp _landmarkPattern = RegExp(
+    r'\s*\(Landmark:\s*([^)]+)\)\s*$',
+    caseSensitive: false,
+  );
+
+  /// Formats non-empty structured fields into a clean single delivery address string.
+  static String format({
+    String? building,
+    required String street,
+    String? landmark,
+  }) {
+    final cleanStreet = street.trim();
+    final cleanBuilding = (building ?? '').trim();
+    final cleanLandmark = (landmark ?? '').trim();
+
+    if (cleanStreet.isEmpty && cleanBuilding.isEmpty && cleanLandmark.isEmpty) {
+      return '';
+    }
+
+    final baseParts = <String>[];
+    if (cleanBuilding.isNotEmpty &&
+        !cleanStreet.toLowerCase().startsWith(cleanBuilding.toLowerCase())) {
+      baseParts.add(cleanBuilding);
+    }
+    if (cleanStreet.isNotEmpty) {
+      baseParts.add(cleanStreet);
+    }
+
+    var formatted = baseParts.join(', ');
+    if (cleanLandmark.isNotEmpty &&
+        !formatted.toLowerCase().contains(cleanLandmark.toLowerCase())) {
+      formatted = formatted.isEmpty
+          ? 'Landmark: $cleanLandmark'
+          : '$formatted (Landmark: $cleanLandmark)';
+    }
+
+    if (formatted.length > 500) {
+      formatted = formatted.substring(0, 500).trimRight();
+    }
+    return formatted;
+  }
+
+  /// Extracts landmark suffix (if formatted) and keeps street editable cleanly.
+  static DeliveryAddressParts parse(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return const DeliveryAddressParts(street: '');
+    }
+
+    var working = trimmed;
+    var landmark = '';
+    final match = _landmarkPattern.firstMatch(working);
+    if (match != null) {
+      landmark = (match.group(1) ?? '').trim();
+      working = working.substring(0, match.start).trim();
+    }
+
+    return DeliveryAddressParts(street: working, landmark: landmark);
+  }
+}

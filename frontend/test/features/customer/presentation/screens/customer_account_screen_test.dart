@@ -30,6 +30,7 @@ void main() {
       email: 'customer@esouq.com',
       fullName: 'Fatima Al-Zahra',
       role: UserRole.customer,
+      isEmailVerified: true,
       isActive: true,
     );
 
@@ -72,14 +73,34 @@ void main() {
       expect(find.text('+966501234567'), findsOneWidget);
       expect(find.byKey(const Key('account_user_email')), findsOneWidget);
       expect(find.text('customer@esouq.com'), findsOneWidget);
-      expect(
-        find.byKey(const Key('account_email_verified_badge')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('account_email_verified_badge')), findsOneWidget);
       expect(find.text('Verified'), findsOneWidget);
       expect(find.text('Customer'), findsOneWidget);
       expect(find.text('Active'), findsOneWidget);
     });
+
+    testWidgets(
+      'does not mark email verified merely because email exists when backend omits verified flag',
+      (tester) async {
+        const unverifiedUser = UserModel(
+          id: 'usr_customer_old',
+          phoneNumber: '+966501234568',
+          email: 'older.gmail@gmail.com',
+          fullName: 'Older Customer',
+          role: UserRole.customer,
+          isEmailVerified: false,
+          isActive: true,
+        );
+        await tester.pumpWidget(buildTestWidget(initialUser: unverifiedUser));
+        await tester.pumpAndSettle();
+
+        expect(find.text('older.gmail@gmail.com'), findsOneWidget);
+        expect(
+          find.byKey(const Key('account_email_verified_badge')),
+          findsNothing,
+        );
+      },
+    );
 
     testWidgets(
       'Edit Profile action exists and navigates to CustomerEditProfileScreen',
@@ -389,10 +410,17 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('notification_permission_card')), findsOneWidget);
+        expect(find.text('Notification Settings'), findsOneWidget);
         expect(find.text('Denied'), findsOneWidget);
+        expect(find.text('Disabled — tap Enable for order updates'), findsNothing);
+        expect(find.text('Push alerts enabled on this device'), findsNothing);
+        expect(find.text('Blocked in Android Settings'), findsNothing);
+        expect(find.text('Dark Mode'), findsNothing);
         expect(find.byKey(const Key('enable_notifications_button')), findsOneWidget);
-        expect(find.byKey(const Key('notification_order_updates_row')), findsOneWidget);
-        expect(find.byKey(const Key('notification_promotions_row')), findsOneWidget);
+        expect(find.byKey(const Key('notification_order_updates_row')), findsNothing);
+        expect(find.byKey(const Key('notification_promotions_row')), findsNothing);
+        expect(find.textContaining('Order Updates:'), findsNothing);
+        expect(find.textContaining('Promotional Alerts:'), findsNothing);
 
         // User taps Enable Notifications and denies -> becomes permanentlyDenied on next check
         client.requestedResult = NotificationPermissionState.denied;
@@ -429,6 +457,51 @@ void main() {
         expect(find.byKey(const Key('enable_notifications_button')), findsNothing);
         expect(find.byKey(const Key('open_device_settings_button')), findsNothing);
         expect(transport.postCount, equals(1));
+      },
+    );
+
+    testWidgets(
+      'shows green Verified Account badge only when hasVerifiedEmail is true',
+      (tester) async {
+        final verifiedUser = testUser.copyWith(isEmailVerified: true);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: CustomerAccountScreen(
+              authRepository: mockAuthRepository,
+              initialUser: verifiedUser,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('account_verified_badge')), findsOneWidget);
+        expect(find.text('Verified Account'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'hides Verified Account badge when email is present but unverified',
+      (tester) async {
+        final unverifiedUser = testUser.copyWith(
+          email: 'unverified@esouqstore.com',
+          isEmailVerified: false,
+          emailVerifiedAt: null,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: CustomerAccountScreen(
+              authRepository: mockAuthRepository,
+              initialUser: unverifiedUser,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('unverified@esouqstore.com'), findsOneWidget);
+        expect(find.byKey(const Key('account_verified_badge')), findsNothing);
+        expect(find.text('Verified Account'), findsNothing);
       },
     );
   });

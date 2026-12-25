@@ -7,6 +7,7 @@ import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../domain/models/order_model.dart';
 import '../../domain/repositories/order_repository.dart';
+import '../widgets/customer_scope.dart';
 
 /// Screen presenting real-time status-based order tracking and full order breakdown.
 ///
@@ -222,6 +223,9 @@ class _CustomerOrderTrackingScreenState
           _isCancelling = false;
         });
         _stopPolling();
+        CustomerScope.pointsNotifierOf(
+          context,
+        )?.loadForStore(updatedOrder.storeId);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Order cancelled successfully.'),

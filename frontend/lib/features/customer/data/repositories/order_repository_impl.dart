@@ -234,41 +234,53 @@ class OrderRepositoryImpl implements OrderRepository {
         return null;
       }
 
-      try {
-        final configRes = await _apiClient.get<dynamic>(
-          '/stores/$cleanStoreId/points/config',
-        );
-        if (configRes.data is Map<String, dynamic>) {
-          final data = configRes.data as Map<String, dynamic>;
-          final rawEnabled = data['isEnabled'];
-          if (rawEnabled is bool) {
-            isEnabled = rawEnabled;
-          } else if (rawEnabled != null) {
-            isEnabled = rawEnabled.toString().toLowerCase() == 'true';
-          } else {
-            isEnabled = true;
-          }
-
-          rate = parseDouble(data['pointsPerCurrencyUnit'], 0.10);
-          earnedRate = parseDouble(data['pointsEarnedPerCurrency'], 1.0);
-          minPoints = parseInt(data['minPointsToRedeem'], 0);
-          maxDiscount = parseDouble(data['maxDiscountPercent'], 100.0);
-          maxPoints = parseNullableInt(data['maxPointsPerOrder']);
+      final configFuture = () async {
+        try {
+          return await _apiClient.get<dynamic>(
+            '/stores/$cleanStoreId/points/config',
+          );
+        } catch (_) {
+          // Points config may be null if unconfigured
+          return null;
         }
-      } catch (_) {
-        // Points config may be null if unconfigured
+      }();
+
+      final balanceFuture = () async {
+        try {
+          return await _apiClient.get<dynamic>(
+            '/stores/$cleanStoreId/points/my-balance',
+          );
+        } catch (_) {
+          // User may have no balance record yet
+          return null;
+        }
+      }();
+
+      final results = await Future.wait([configFuture, balanceFuture]);
+      final configRes = results[0];
+      final balRes = results[1];
+
+      if (configRes != null && configRes.data is Map<String, dynamic>) {
+        final data = configRes.data as Map<String, dynamic>;
+        final rawEnabled = data['isEnabled'];
+        if (rawEnabled is bool) {
+          isEnabled = rawEnabled;
+        } else if (rawEnabled != null) {
+          isEnabled = rawEnabled.toString().toLowerCase() == 'true';
+        } else {
+          isEnabled = true;
+        }
+
+        rate = parseDouble(data['pointsPerCurrencyUnit'], 0.10);
+        earnedRate = parseDouble(data['pointsEarnedPerCurrency'], 1.0);
+        minPoints = parseInt(data['minPointsToRedeem'], 0);
+        maxDiscount = parseDouble(data['maxDiscountPercent'], 100.0);
+        maxPoints = parseNullableInt(data['maxPointsPerOrder']);
       }
 
-      try {
-        final balRes = await _apiClient.get<dynamic>(
-          '/stores/$cleanStoreId/points/my-balance',
-        );
-        if (balRes.data is Map<String, dynamic>) {
-          final data = balRes.data as Map<String, dynamic>;
-          balance = parseInt(data['balance'], 0);
-        }
-      } catch (_) {
-        // User may have no balance record yet
+      if (balRes != null && balRes.data is Map<String, dynamic>) {
+        final data = balRes.data as Map<String, dynamic>;
+        balance = parseInt(data['balance'], 0);
       }
 
       return Result.success(

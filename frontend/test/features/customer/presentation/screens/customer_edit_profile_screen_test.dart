@@ -19,6 +19,7 @@ void main() {
       email: 'original@esouq.com',
       fullName: 'Original Name',
       role: UserRole.customer,
+      isEmailVerified: true,
       isActive: true,
     );
 
@@ -275,6 +276,86 @@ void main() {
         expect(
           mockAuthRepository.lastUpdateEmail,
           equals('customer+test@esook.store'),
+        );
+      },
+    );
+
+    testWidgets(
+      'profile setup pre-fills and locks verified OTP email, clears default placeholder name, and persists both on save',
+      (tester) async {
+        const newOtpUser = UserModel(
+          id: 'usr_cust_otp_new',
+          phoneNumber: '+966501234567',
+          fullName: 'Customer',
+          role: UserRole.customer,
+          isPhoneVerified: true,
+          isActive: true,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            routes: {
+              AppRoutes.customerHome: (_) =>
+                  const Scaffold(body: Text('Customer Home Shell')),
+            },
+            home: CustomerEditProfileScreen(
+              authRepository: mockAuthRepository,
+              currentUser: newOtpUser,
+              isProfileSetup: true,
+              verifiedOtpEmail: 'NewBuyer@Gmail.com',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Complete Profile'), findsOneWidget);
+        expect(find.text('Customer'), findsNothing);
+        expect(find.text('newbuyer@gmail.com'), findsOneWidget);
+        expect(
+          find.byKey(const Key('edit_profile_email_verified_badge')),
+          findsOneWidget,
+        );
+
+        final emailTextField = tester.widget<TextField>(
+          find.descendant(
+            of: find.byKey(const Key('edit_profile_email_field')),
+            matching: find.byType(TextField),
+          ),
+        );
+        expect(emailTextField.readOnly, isTrue);
+        expect(emailTextField.enabled, isFalse);
+
+        await tester.enterText(
+          find.byKey(const Key('edit_profile_name_field')),
+          'Tariq Mansour',
+        );
+        await tester.tap(find.byKey(const Key('edit_profile_save_button')));
+        await tester.pumpAndSettle();
+
+        expect(mockAuthRepository.updateProfileCallCount, equals(1));
+        expect(mockAuthRepository.lastUpdateName, equals('Tariq Mansour'));
+        expect(mockAuthRepository.lastUpdateEmail, equals('newbuyer@gmail.com'));
+        expect(find.text('Customer Home Shell'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'does not mark unverified email as verified on edit profile screen',
+      (tester) async {
+        const unverifiedEmailUser = UserModel(
+          id: 'usr_cust_unverified',
+          phoneNumber: '+966501234567',
+          email: 'unverified@gmail.com',
+          fullName: 'Existing Name',
+          role: UserRole.customer,
+          isEmailVerified: false,
+          isActive: true,
+        );
+        await openEditScreen(tester, user: unverifiedEmailUser);
+
+        expect(
+          find.byKey(const Key('edit_profile_email_verified_badge')),
+          findsNothing,
         );
       },
     );

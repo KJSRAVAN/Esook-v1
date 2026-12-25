@@ -439,11 +439,18 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                 Container(
                   decoration: BoxDecoration(
                     color: context.surfaceBgColor,
-                    borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+                    borderRadius: BorderRadius.circular(
+                      AppDimensions.radiusFull,
+                    ),
+                    border: Border.all(
+                      color: context.borderSubtleColor.withValues(alpha: 0.7),
+                    ),
                   ),
+                  clipBehavior: Clip.antiAlias,
                   child: TextField(
                     key: const Key('home_store_search_field'),
                     controller: _homeStoreSearchController,
+                    textAlignVertical: TextAlignVertical.center,
                     style: TextStyle(
                       color: context.textPrimaryColor,
                       fontSize: 13.5,
@@ -461,6 +468,10 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                         color: context.textTertiaryColor,
                         size: 20,
                       ),
+                      prefixIconConstraints: const BoxConstraints(
+                        minWidth: 42,
+                        minHeight: 40,
+                      ),
                       suffixIcon: _homeStoreSearchQuery.isNotEmpty
                           ? IconButton(
                               key: const Key('home_store_search_clear'),
@@ -470,12 +481,17 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                               tooltip: 'Clear',
                             )
                           : null,
+                      suffixIconConstraints: const BoxConstraints(
+                        minWidth: 40,
+                        minHeight: 40,
+                      ),
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: AppDimensions.spacingMd,
-                        vertical: AppDimensions.spacingSm,
+                      contentPadding: const EdgeInsets.only(
+                        right: AppDimensions.spacingMd,
+                        top: 10,
+                        bottom: 10,
                       ),
                       isDense: true,
                     ),
@@ -697,6 +713,7 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
             child: TextField(
               key: const Key('market_search_text_field'),
               controller: _searchController,
+              textAlignVertical: TextAlignVertical.center,
               decoration: InputDecoration(
                 hintText: 'Search products in ${currentStore.name}...',
                 hintStyle: AppTextStyles.bodyMedium.copyWith(
@@ -710,6 +727,10 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                   color: context.textTertiaryColor,
                   size: 20,
                 ),
+                prefixIconConstraints: const BoxConstraints(
+                  minWidth: 42,
+                  minHeight: 40,
+                ),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
                         key: const Key('market_search_clear_button'),
@@ -718,24 +739,29 @@ class _CustomerMarketScreenState extends State<CustomerMarketScreen> {
                         tooltip: 'Clear search',
                       )
                     : null,
+                suffixIconConstraints: const BoxConstraints(
+                  minWidth: 40,
+                  minHeight: 40,
+                ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+                  borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
                   borderSide: BorderSide(color: context.borderSubtleColor),
                 ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+                  borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
                   borderSide: BorderSide(color: context.borderSubtleColor),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+                  borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
                   borderSide: const BorderSide(
                     color: AppColors.primary,
                     width: 1.5,
                   ),
                 ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: AppDimensions.spacingMd,
-                  vertical: AppDimensions.spacingSm,
+                contentPadding: const EdgeInsets.only(
+                  right: AppDimensions.spacingMd,
+                  top: 10,
+                  bottom: 10,
                 ),
                 isDense: true,
               ),

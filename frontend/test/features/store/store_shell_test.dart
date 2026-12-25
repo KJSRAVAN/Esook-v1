@@ -398,6 +398,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // Tap Sign out button
+      await tester.ensureVisible(
+        find.byKey(const Key('store_account_signout_btn')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('store_account_signout_btn')));
       await tester.pumpAndSettle();
 

@@ -10,4 +10,7 @@ abstract final class AppConstants {
     'APP_CURRENCY',
     defaultValue: 'SAR',
   );
+
+  /// Centralized Privacy Policy URL displayed on Login and Profile/Settings screens.
+  static const String privacyPolicyUrl = 'https://api.esouqstore.com/privacy';
 }

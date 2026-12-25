@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/error/failures.dart';
 import '../../../../core/routing/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/auth_phone_helper.dart';
+import '../../../../core/utils/external_url_helper.dart';
 import '../../../banners/domain/repositories/banner_repository.dart';
 import '../../../banners/presentation/widgets/banner_carousel.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -262,11 +264,15 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
 
       if (result.isSuccess) {
         final authResponse = result.dataOrNull!;
+        final enteredEmail = _emailController.text.trim().toLowerCase();
         if (authResponse.isNew) {
           Navigator.of(context).pushNamedAndRemoveUntil(
             AppRoutes.profileSetup,
             (route) => false,
-            arguments: authResponse.user,
+            arguments: {
+              'user': authResponse.user,
+              if (enteredEmail.isNotEmpty) 'verifiedOtpEmail': enteredEmail,
+            },
           );
         } else {
           Navigator.of(context).pushNamedAndRemoveUntil(
@@ -646,6 +652,39 @@ class _CustomerLoginScreenState extends State<CustomerLoginScreen> {
               child: const Text('Admin'),
             ),
           ],
+        ),
+        const SizedBox(height: AppDimensions.spacingSm),
+        Center(
+          child: InkWell(
+            key: const Key('login_privacy_policy_link'),
+            onTap: () =>
+                ExternalUrlHelper.openSafeUrl(AppConstants.privacyPolicyUrl),
+            borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Text.rich(
+                TextSpan(
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: AppColors.textTertiary,
+                    fontSize: 12,
+                  ),
+                  children: const [
+                    TextSpan(text: 'By continuing, you agree to our '),
+                    TextSpan(
+                      text: 'Privacy Policy',
+                      style: TextStyle(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w600,
+                        decoration: TextDecoration.underline,
+                        decorationColor: AppColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
         ),
       ],
     );

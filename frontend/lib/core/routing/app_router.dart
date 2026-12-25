@@ -105,17 +105,32 @@ abstract final class AppRouter {
         );
 
       case AppRoutes.profileSetup:
-        final user =
-            settings.arguments as UserModel? ??
-            const UserModel(
-              id: '',
-              phoneNumber: '',
-              fullName: '',
-              role: UserRole.customer,
-            );
+        final args = settings.arguments;
+        UserModel user = const UserModel(
+          id: '',
+          phoneNumber: '',
+          fullName: '',
+          role: UserRole.customer,
+        );
+        String? verifiedOtpEmail;
+        if (args is UserModel) {
+          user = args;
+        } else if (args is Map<String, dynamic>) {
+          if (args['user'] is UserModel) {
+            user = args['user'] as UserModel;
+          }
+          final rawEmail = args['verifiedOtpEmail']?.toString().trim();
+          if (rawEmail != null && rawEmail.isNotEmpty) {
+            verifiedOtpEmail = rawEmail.toLowerCase();
+          }
+        }
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (_) => CustomerEditProfileScreen(currentUser: user),
+          builder: (_) => CustomerEditProfileScreen(
+            currentUser: user,
+            isProfileSetup: true,
+            verifiedOtpEmail: verifiedOtpEmail,
+          ),
         );
 
       case AppRoutes.storeHome:

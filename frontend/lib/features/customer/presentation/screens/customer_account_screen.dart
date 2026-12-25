@@ -12,9 +12,11 @@ import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/theme_controller.dart';
+import '../../../../core/utils/external_url_helper.dart';
 import '../../../auth/data/repositories/auth_repository_impl.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
+import '../../../auth/presentation/widgets/account_deletion_helper.dart';
 import '../../../auth/presentation/widgets/auth_scope.dart';
 import '../../application/points_notifier.dart';
 import '../../application/wishlist_notifier.dart';
@@ -31,7 +33,6 @@ import 'wishlist_screen.dart';
 /// - Real authenticated profile display (name, phone, verified email, customer role badge, active status).
 /// - "Edit Profile" action navigating to [CustomerEditProfileScreen].
 /// - "Wishlist" entry navigating to [WishlistScreen] with live saved count.
-/// - "Dark Mode" toggle persisted across app restarts.
 /// - "Sign Out" action delegating to [AuthRepository.logout].
 class CustomerAccountScreen extends StatefulWidget {
   final AuthRepository? authRepository;
@@ -63,6 +64,7 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
   UserModel? _currentUser;
   bool _isLoading = false;
   bool _isLoggingOut = false;
+  bool _isDeletingAccount = false;
 
   AuthRepository get _repository {
     if (widget.authRepository != null) return widget.authRepository!;
@@ -89,9 +91,6 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
 
   CustomerAddressRepository? get _addressRepository =>
       widget.addressRepository ?? CustomerScope.addressRepositoryOf(context);
-
-  ThemeController? get _themeController =>
-      widget.themeController ?? ThemeScope.maybeOf(context);
 
   FcmPushService? get _pushService =>
       widget.pushService ?? AuthScope.pushServiceOf(context);
@@ -192,7 +191,6 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final wishlist = _wishlistNotifier;
-    final themeController = _themeController;
 
     return Scaffold(
       backgroundColor: context.scaffoldBgColor,
@@ -319,6 +317,54 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                                                           .textSecondaryColor,
                                                     ),
                                               ),
+                                            if (_currentUser
+                                                    ?.hasVerifiedEmail ==
+                                                true) ...[
+                                              const SizedBox(height: 4),
+                                              Container(
+                                                key: const Key(
+                                                  'account_verified_badge',
+                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 7,
+                                                      vertical: 2,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: const Color(
+                                                    0xFFD1FAE5,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        AppDimensions
+                                                            .radiusFull,
+                                                      ),
+                                                ),
+                                                child: const Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      Icons.verified_rounded,
+                                                      size: 12,
+                                                      color: Color(0xFF047857),
+                                                    ),
+                                                    SizedBox(width: 3),
+                                                    Text(
+                                                      'Verified Account',
+                                                      style: TextStyle(
+                                                        fontSize: 10,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: Color(
+                                                          0xFF047857,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
                                           ],
                                         ),
                                       ),
@@ -553,7 +599,8 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                                             _currentUser!
                                                 .email!
                                                 .trim()
-                                                .isNotEmpty) ...[
+                                                .isNotEmpty &&
+                                            _currentUser!.hasVerifiedEmail) ...[
                                           const SizedBox(width: 6),
                                           Container(
                                             key: const Key(
@@ -610,10 +657,106 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                           // Notification Settings Card
                           NotificationSettingsCard(pushService: _pushService),
 
-                          if (themeController != null) ...[
-                            const SizedBox(height: AppDimensions.spacingSm),
-                            _buildAppearanceCard(themeController),
-                          ],
+                          const SizedBox(height: AppDimensions.spacingSm),
+
+                          // Legal & Account Management
+                          Card(
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                AppDimensions.radiusMd,
+                              ),
+                              side: BorderSide(
+                                color: context.borderSubtleColor,
+                              ),
+                            ),
+                            color: context.surfaceBgColor,
+                            child: Column(
+                              children: [
+                                ListTile(
+                                  key: const Key('account_privacy_policy_tile'),
+                                  dense: true,
+                                  leading: const Icon(
+                                    Icons.privacy_tip_outlined,
+                                    color: AppColors.primary,
+                                    size: 20,
+                                  ),
+                                  title: Text(
+                                    'Privacy Policy',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                      color: context.textPrimaryColor,
+                                    ),
+                                  ),
+                                  trailing: Icon(
+                                    Icons.open_in_new_rounded,
+                                    size: 18,
+                                    color: context.textTertiaryColor,
+                                  ),
+                                  onTap: () => ExternalUrlHelper.openSafeUrl(
+                                    AppConstants.privacyPolicyUrl,
+                                  ),
+                                ),
+                                const Divider(height: 1),
+                                ListTile(
+                                  key: const Key('account_delete_account_tile'),
+                                  dense: true,
+                                  enabled:
+                                      !_isDeletingAccount && !_isLoggingOut,
+                                  leading: _isDeletingAccount
+                                      ? const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: AppColors.error,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.delete_outline_rounded,
+                                          color: AppColors.error,
+                                          size: 20,
+                                        ),
+                                  title: const Text(
+                                    'Delete Account',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                      color: AppColors.error,
+                                    ),
+                                  ),
+                                  trailing: const Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 20,
+                                    color: AppColors.error,
+                                  ),
+                                  onTap: (_isDeletingAccount || _isLoggingOut)
+                                      ? null
+                                      : () async {
+                                          setState(
+                                            () => _isDeletingAccount = true,
+                                          );
+                                          await showDeleteAccountFlow(
+                                            context,
+                                            authRepository: _repository,
+                                            onDeletedBeforeNavigate: () {
+                                              CustomerScope.maybeOf(
+                                                context,
+                                              )?.cartNotifier.reset();
+                                              _wishlistNotifier?.reset();
+                                            },
+                                          );
+                                          if (mounted) {
+                                            setState(
+                                              () => _isDeletingAccount = false,
+                                            );
+                                          }
+                                        },
+                                ),
+                              ],
+                            ),
+                          ),
 
                           const SizedBox(height: AppDimensions.spacingMd),
 
@@ -655,62 +798,6 @@ class _CustomerAccountScreenState extends State<CustomerAccountScreen> {
                 ),
               ),
       ),
-    );
-  }
-
-  Widget _buildAppearanceCard(ThemeController themeController) {
-    return ListenableBuilder(
-      listenable: themeController,
-      builder: (context, _) {
-        final isDark = themeController.isDarkMode;
-        return Card(
-          key: const Key('account_appearance_card'),
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
-            side: BorderSide(color: context.borderSubtleColor),
-          ),
-          color: context.surfaceBgColor,
-          child: SwitchListTile.adaptive(
-            key: const Key('account_dark_mode_switch'),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 2,
-            ),
-            secondary: Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: context.primarySoftBgColor,
-                borderRadius: BorderRadius.circular(AppDimensions.radiusSm),
-              ),
-              child: Icon(
-                isDark ? Icons.dark_mode_rounded : Icons.light_mode_outlined,
-                size: 19,
-                color: context.primaryAccentTextColor,
-              ),
-            ),
-            title: Text(
-              'Dark Mode',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: context.textPrimaryColor,
-              ),
-            ),
-            subtitle: Text(
-              isDark ? 'Dark theme enabled' : 'Light theme enabled',
-              style: AppTextStyles.bodySmall.copyWith(
-                color: context.textSecondaryColor,
-                fontSize: 11,
-              ),
-            ),
-            activeTrackColor: AppColors.primary,
-            value: isDark,
-            onChanged: (value) => themeController.toggleDarkMode(value),
-          ),
-        );
-      },
     );
   }
 

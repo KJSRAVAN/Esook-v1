@@ -29,6 +29,7 @@ class StoreSelectionView extends StatefulWidget {
   final Key? customScrollViewKey;
   final String searchQuery;
   final ValueListenable<int>? nearbyTrigger;
+  final Duration nearbyTimeout;
 
   const StoreSelectionView({
     super.key,
@@ -41,6 +42,7 @@ class StoreSelectionView extends StatefulWidget {
     this.customScrollViewKey,
     this.searchQuery = '',
     this.nearbyTrigger,
+    this.nearbyTimeout = const Duration(seconds: 6),
   });
 
   @override
@@ -59,6 +61,7 @@ class _StoreSelectionViewState extends State<StoreSelectionView>
   String? _locationNotice;
   List<StoreModel> _stores = [];
   LocationService? _ownedLocationService;
+  int _requestToken = 0;
 
   StoreRepository get _repository =>
       widget.storeRepository ?? CustomerScope.storeRepositoryOf(context);
@@ -118,6 +121,7 @@ class _StoreSelectionViewState extends State<StoreSelectionView>
   }
 
   Future<void> _loadAllStores({String? notice, bool clearNearby = true}) async {
+    final token = ++_requestToken;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -126,7 +130,7 @@ class _StoreSelectionViewState extends State<StoreSelectionView>
     });
 
     final result = await _repository.getStores();
-    if (!mounted) return;
+    if (!mounted || token != _requestToken) return;
 
     if (result.isSuccess) {
       setState(() {
@@ -143,6 +147,9 @@ class _StoreSelectionViewState extends State<StoreSelectionView>
   }
 
   Future<void> _loadNearbyStores({bool userInitiated = true}) async {
+    final token = ++_requestToken;
+    final stopwatch = Stopwatch()..start();
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -153,7 +160,7 @@ class _StoreSelectionViewState extends State<StoreSelectionView>
     final status = await _locationService.requestPermission(
       userInitiated: userInitiated,
     );
-    if (!mounted) return;
+    if (!mounted || token != _requestToken) return;
 
     if (status == LocationPermissionState.permanentlyDenied) {
       setState(() => _isPermanentlyDenied = true);
@@ -173,34 +180,82 @@ class _StoreSelectionViewState extends State<StoreSelectionView>
     }
 
     setState(() => _isPermanentlyDenied = false);
-    final coords = await _locationService.getCurrentCoordinates();
-    if (!mounted) return;
 
-    if (coords == null) {
+    final remainingAfterPermission =
+        widget.nearbyTimeout - stopwatch.elapsed;
+    final lookupTimeout = remainingAfterPermission > const Duration(milliseconds: 50)
+        ? remainingAfterPermission
+        : const Duration(milliseconds: 50);
+
+    final locationLookup = await _locationService.getCurrentCoordinatesWithStatus(
+      timeout: lookupTimeout,
+    );
+    if (!mounted || token != _requestToken) return;
+
+    if (!locationLookup.isSuccess) {
+      final notice = switch (locationLookup.status) {
+        LocationLookupStatus.disabled =>
+          'Device GPS / location services are disabled. Showing available supermarkets.',
+        LocationLookupStatus.timedOut =>
+          'Location lookup timed out. Showing available supermarkets.',
+        LocationLookupStatus.permissionDenied =>
+          'Location permission denied. Showing all stores.',
+        _ =>
+          'Unable to detect your location. Showing available supermarkets.',
+      };
+      await _loadAllStores(notice: notice);
+      return;
+    }
+
+    final coords = locationLookup.coordinates!;
+    final remainingForApi = widget.nearbyTimeout - stopwatch.elapsed;
+    if (remainingForApi <= Duration.zero) {
       await _loadAllStores(
-        notice: 'Unable to determine your location. Showing all stores.',
+        notice: 'No nearby supermarkets found within 6 seconds. Showing available supermarkets.',
       );
       return;
     }
 
-    final result = await _repository.getNearbyStores(
-      lat: coords.latitude,
-      lng: coords.longitude,
-      radiusKm: _selectedRadiusKm,
-    );
-    if (!mounted) return;
+    Result<List<StoreModel>> result;
+    try {
+      result = await _repository
+          .getNearbyStores(
+            lat: coords.latitude,
+            lng: coords.longitude,
+            radiusKm: _selectedRadiusKm,
+          )
+          .timeout(remainingForApi);
+    } on TimeoutException {
+      if (!mounted || token != _requestToken) return;
+      await _loadAllStores(
+        notice:
+            'No nearby supermarkets found within 6 seconds. Showing available supermarkets.',
+      );
+      return;
+    }
+
+    if (!mounted || token != _requestToken) return;
 
     if (result.isSuccess) {
+      final nearbyList = result.dataOrNull ?? [];
+      if (nearbyList.isEmpty) {
+        await _loadAllStores(
+          notice:
+              'No nearby supermarkets found within ${_selectedRadiusKm.toInt()} km. Showing available supermarkets.',
+        );
+        return;
+      }
       setState(() {
         _isLoading = false;
-        _stores = result.dataOrNull ?? [];
+        _stores = nearbyList;
       });
     } else {
-      setState(() {
-        _isLoading = false;
-        _errorMessage =
-            result.failureOrNull?.message ?? 'Failed to load nearby stores';
-      });
+      final apiErr = result.failureOrNull?.message;
+      await _loadAllStores(
+        notice: apiErr != null && apiErr.trim().isNotEmpty
+            ? 'Unable to search nearby stores ($apiErr). Showing available supermarkets.'
+            : 'Unable to search nearby stores. Showing available supermarkets.',
+      );
     }
   }
 

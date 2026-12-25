@@ -641,7 +641,13 @@ void main() {
         expect(find.byKey(const Key('all_stores_chip')), findsOneWidget);
         expect(find.byKey(const Key('nearby_stores_button')), findsOneWidget);
         expect(find.text('Shop'), findsNWidgets(2));
-        expect(find.text('Open'), findsNWidgets(2));
+        expect(find.text('Open'), findsNothing);
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('home_store_search_field')))
+              .textAlignVertical,
+          TextAlignVertical.center,
+        );
 
         // Search filters stores dynamically by name/area
         await tester.enterText(

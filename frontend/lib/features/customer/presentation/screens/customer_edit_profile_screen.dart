@@ -23,11 +23,15 @@ import '../../../auth/presentation/widgets/auth_scope.dart';
 class CustomerEditProfileScreen extends StatefulWidget {
   final AuthRepository? authRepository;
   final UserModel currentUser;
+  final bool isProfileSetup;
+  final String? verifiedOtpEmail;
 
   const CustomerEditProfileScreen({
     super.key,
     this.authRepository,
     required this.currentUser,
+    this.isProfileSetup = false,
+    this.verifiedOtpEmail,
   });
 
   @override
@@ -44,8 +48,15 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
   bool _isSaving = false;
   String? _errorMessage;
 
-  bool get _isEmailLocked =>
-      (widget.currentUser.email ?? '').trim().isNotEmpty;
+  String get _normalizedOtpEmail =>
+      (widget.verifiedOtpEmail ?? '').trim().toLowerCase();
+
+  bool get _hasVerifiedOtpEmailInSetup => _normalizedOtpEmail.isNotEmpty;
+
+  bool get _isEmailVerified =>
+      widget.currentUser.hasVerifiedEmail || _hasVerifiedOtpEmailInSetup;
+
+  bool get _isEmailLocked => _isEmailVerified;
 
   static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
@@ -69,9 +80,15 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: widget.currentUser.fullName);
+    final initialName = widget.currentUser.fullName.trim();
+    final shouldClearPlaceholder =
+        widget.isProfileSetup && initialName.toLowerCase() == 'customer';
+    _nameController = TextEditingController(
+      text: shouldClearPlaceholder ? '' : widget.currentUser.fullName,
+    );
+    final existingEmail = (widget.currentUser.email ?? '').trim();
     _emailController = TextEditingController(
-      text: widget.currentUser.email ?? '',
+      text: existingEmail.isNotEmpty ? existingEmail : _normalizedOtpEmail,
     );
     _phoneController = TextEditingController(
       text: widget.currentUser.phoneNumber,
@@ -104,11 +121,21 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
 
     final nameChanged = trimmedName != currentName;
     final emailChanged =
-        !_isEmailLocked &&
-        trimmedEmail.isNotEmpty &&
-        trimmedEmail != currentEmail;
+        (!_isEmailLocked &&
+            trimmedEmail.isNotEmpty &&
+            trimmedEmail != currentEmail) ||
+        (_hasVerifiedOtpEmailInSetup &&
+            trimmedEmail.isNotEmpty &&
+            trimmedEmail != currentEmail);
 
     if (!nameChanged && !emailChanged) {
+      if (widget.isProfileSetup) {
+        Navigator.of(context).pushNamedAndRemoveUntil(
+          AppRoutes.customerHome,
+          (route) => false,
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('No changes to save'),
@@ -137,13 +164,13 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
               backgroundColor: AppColors.success,
             ),
           );
-          if (Navigator.of(context).canPop()) {
-            Navigator.of(context).pop(updatedUser);
-          } else {
+          if (widget.isProfileSetup || !Navigator.of(context).canPop()) {
             Navigator.of(context).pushNamedAndRemoveUntil(
               AppRoutes.customerHome,
               (route) => false,
             );
+          } else {
+            Navigator.of(context).pop(updatedUser);
           }
         },
         onFailure: (failure) {
@@ -185,7 +212,7 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
     return Scaffold(
       backgroundColor: context.scaffoldBgColor,
       appBar: AppBar(
-        title: const Text('Edit Profile'),
+        title: Text(widget.isProfileSetup ? 'Complete Profile' : 'Edit Profile'),
         backgroundColor: context.surfaceBgColor,
         foregroundColor: context.textPrimaryColor,
         elevation: 0,
@@ -321,7 +348,7 @@ class _CustomerEditProfileScreenState extends State<CustomerEditProfileScreen> {
                                   color: AppColors.textPrimary,
                                 ),
                               ),
-                              if (_isEmailLocked) ...[
+                              if (_isEmailVerified) ...[
                                 const SizedBox(width: AppDimensions.spacingXs),
                                 Container(
                                   key: const Key(

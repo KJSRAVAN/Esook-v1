@@ -394,48 +394,58 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
       ),
       itemCount: _stores.length,
       separatorBuilder: (_, __) =>
-          const SizedBox(height: AppDimensions.spacingSm),
+          const SizedBox(height: AppDimensions.spacingMd),
       itemBuilder: (context, index) {
         final store = _stores[index];
         return Card(
           child: Padding(
-            padding: const EdgeInsets.all(AppDimensions.spacingMd),
+            padding: const EdgeInsets.all(AppDimensions.spacingLg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        StoreIconAvatar(
-                          iconUrl: store.iconUrl,
-                          cacheVersion: store.updatedAt?.millisecondsSinceEpoch
-                              .toString(),
-                          size: 40,
-                          isActive: store.isActive,
-                        ),
-                        const SizedBox(width: AppDimensions.spacingSm),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              store.name,
-                              style: AppTextStyles.titleMedium.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            if (store.areaName != null)
-                              Text(
-                                'Area: ${store.areaName}',
-                                style: AppTextStyles.bodySmall.copyWith(
-                                  color: AppColors.primaryDark,
-                                  fontWeight: FontWeight.w600,
+                    Expanded(
+                      child: Row(
+                        children: [
+                          StoreIconAvatar(
+                            iconUrl: store.iconUrl,
+                            cacheVersion: store
+                                .updatedAt
+                                ?.millisecondsSinceEpoch
+                                .toString(),
+                            size: 40,
+                            isActive: store.isActive,
+                          ),
+                          const SizedBox(width: AppDimensions.spacingSm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  store.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.titleMedium.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                          ],
-                        ),
-                      ],
+                                if (store.areaName != null)
+                                  Text(
+                                    'Area: ${store.areaName}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyles.bodySmall.copyWith(
+                                      color: AppColors.primaryDark,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     IconButton(
                       key: Key('edit_store_button_${store.id}'),
@@ -481,21 +491,27 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                     ),
                     const Spacer(),
                     if (store.phone != null && store.phone!.isNotEmpty)
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.phone_outlined,
-                            size: 14,
-                            color: AppColors.textSecondary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            store.phone!,
-                            style: AppTextStyles.bodySmall.copyWith(
+                      Flexible(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.phone_outlined,
+                              size: 14,
                               color: AppColors.textSecondary,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                store.phone!,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.bodySmall.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                   ],
                 ),
@@ -522,108 +538,152 @@ class _AdminStoresScreenState extends State<AdminStoresScreen> {
                     ],
                   ),
                 ],
-                const Divider(height: 20),
+                const SizedBox(height: AppDimensions.spacingMd),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppDimensions.spacingSm),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(AppDimensions.radiusMd),
+                    border: Border.all(color: AppColors.borderSubtle),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Store Configuration',
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
+                        ),
+                      ),
+                      const SizedBox(height: AppDimensions.spacingSm),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          OutlinedButton.icon(
+                            key: Key('upload_store_icon_btn_${store.id}'),
+                            icon: _uploadingIconStoreId == store.id
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.add_a_photo_outlined,
+                                    size: 18,
+                                  ),
+                            label: Text(
+                              _uploadingIconStoreId == store.id
+                                  ? 'Uploading...'
+                                  : 'Icon',
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.textPrimary,
+                              backgroundColor: AppColors.surface,
+                              side: const BorderSide(
+                                color: AppColors.borderStrong,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              minimumSize: const Size(0, 40),
+                            ),
+                            onPressed: _uploadingIconStoreId != null
+                                ? null
+                                : () => _uploadStoreIcon(store),
+                          ),
+                          OutlinedButton.icon(
+                            key: Key('manage_banners_btn_${store.id}'),
+                            icon: const Icon(
+                              Icons.view_carousel_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Banners'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF7C3AED),
+                              backgroundColor: const Color(0xFFF5F3FF),
+                              side: const BorderSide(color: Color(0xFFC4B5FD)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              minimumSize: const Size(0, 40),
+                            ),
+                            onPressed: () => _openStoreBanners(store),
+                          ),
+                          OutlinedButton.icon(
+                            key: Key('manage_loyalty_btn_${store.id}'),
+                            icon: const Icon(
+                              Icons.stars_rounded,
+                              size: 18,
+                              color: Color(0xFFD97706),
+                            ),
+                            label: const Text('Loyalty'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFFB45309),
+                              backgroundColor: const Color(0xFFFFFBEB),
+                              side: const BorderSide(color: Color(0xFFFCD34D)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              minimumSize: const Size(0, 40),
+                            ),
+                            onPressed: () {
+                              StoreLoyaltyDialog.show(
+                                context,
+                                storeId: store.id,
+                                storeName: store.name,
+                                apiClient: AdminScope.apiClientOf(context),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppDimensions.spacingSm),
                 Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: AppDimensions.spacingSm,
-                  runSpacing: AppDimensions.spacingSm,
+                  spacing: 10,
+                  runSpacing: 10,
                   children: [
                     OutlinedButton.icon(
-                      key: Key('upload_store_icon_btn_${store.id}'),
-                      icon: _uploadingIconStoreId == store.id
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.add_a_photo_outlined, size: 16),
-                      label: Text(
-                        _uploadingIconStoreId == store.id
-                            ? 'Uploading...'
-                            : 'Icon',
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.textPrimary,
-                        side: const BorderSide(color: AppColors.borderStrong),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      onPressed: _uploadingIconStoreId != null
-                          ? null
-                          : () => _uploadStoreIcon(store),
-                    ),
-                    OutlinedButton.icon(
-                      key: Key('manage_banners_btn_${store.id}'),
-                      icon: const Icon(Icons.view_carousel_outlined, size: 16),
-                      label: const Text('Banners'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF7C3AED),
-                        side: const BorderSide(color: Color(0xFF7C3AED)),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      onPressed: () => _openStoreBanners(store),
-                    ),
-                    OutlinedButton.icon(
-                      key: Key('manage_loyalty_btn_${store.id}'),
-                      icon: const Icon(Icons.stars_rounded, size: 16, color: Color(0xFFD97706)),
-                      label: const Text('Loyalty'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFFD97706),
-                        side: const BorderSide(color: Color(0xFFD97706)),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      onPressed: () {
-                        StoreLoyaltyDialog.show(
-                          context,
-                          storeId: store.id,
-                          storeName: store.name,
-                          apiClient: AdminScope.apiClientOf(context),
-                        );
-                      },
-                    ),
-                    OutlinedButton.icon(
                       key: Key('manage_staff_btn_${store.id}'),
-                      icon: const Icon(Icons.people_outline_rounded, size: 16),
+                      icon: const Icon(Icons.people_outline_rounded, size: 18),
                       label: const Text('Manage Staff'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.textPrimary,
                         side: const BorderSide(color: AppColors.borderStrong),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
+                          horizontal: 14,
+                          vertical: 10,
                         ),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        minimumSize: const Size(0, 40),
                       ),
                       onPressed: () => _navigateToStaffScreen(store),
                     ),
                     OutlinedButton.icon(
                       key: Key('manage_catalog_btn_${store.id}'),
-                      icon: const Icon(Icons.inventory_2_outlined, size: 16),
+                      icon: const Icon(Icons.inventory_2_outlined, size: 18),
                       label: const Text('Manage Catalog'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.primaryDark,
+                        backgroundColor: AppColors.primaryLight.withValues(
+                          alpha: 0.45,
+                        ),
                         side: const BorderSide(color: AppColors.primary),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
+                          horizontal: 14,
+                          vertical: 10,
                         ),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        minimumSize: const Size(0, 40),
                       ),
                       onPressed: () {
                         Navigator.of(context).push(

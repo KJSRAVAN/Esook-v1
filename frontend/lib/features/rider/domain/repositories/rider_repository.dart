@@ -23,8 +23,12 @@ abstract interface class RiderRepository {
   /// Mark an active delivery as delivered (PATCH /drivers/orders/:orderId/status with { "status": "DELIVERED" }).
   Future<Result<RiderOrderModel>> markDelivered(String orderId);
 
-  /// Fetch history of completed deliveries (GET /drivers/orders/history).
-  Future<Result<List<RiderOrderModel>>> getHistory();
+  /// Fetch history of completed deliveries (`GET /drivers/orders/history?page=&limit=&status=`).
+  Future<Result<List<RiderOrderModel>>> getHistory({
+    int page = 1,
+    int limit = 20,
+    String? status,
+  });
 
   /// Toggle driver online/offline availability (PATCH /drivers/status with { "isOnline": isOnline }).
   Future<Result<bool>> toggleAvailability(bool isOnline);

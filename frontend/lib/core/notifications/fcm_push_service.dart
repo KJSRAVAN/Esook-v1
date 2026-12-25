@@ -649,6 +649,27 @@ class FcmPushService {
     }
   }
 
+  /// Best-effort lookup of the current device's FCM token for inclusion in
+  /// `POST /auth/logout` without throwing if unavailable.
+  Future<String?> getCurrentTokenForLogout() async {
+    var candidateToken = _lastRegisteredToken?.trim();
+    if (candidateToken == null || candidateToken.isEmpty) {
+      try {
+        candidateToken = (await _secureStorage.read(
+          key: StorageKeys.fcmToken,
+        ))?.trim();
+      } catch (_) {}
+    }
+    if (candidateToken == null || candidateToken.isEmpty) {
+      try {
+        candidateToken = (await _messagingClient.getToken())?.trim();
+      } catch (_) {}
+    }
+    return (candidateToken != null && candidateToken.isNotEmpty)
+        ? candidateToken
+        : null;
+  }
+
   /// Attempts to unregister the current device's FCM token while the
   /// authenticated access token is still present (prior to credential cleanup).
   ///
@@ -659,19 +680,7 @@ class FcmPushService {
         return;
       }
 
-      var candidateToken = _lastRegisteredToken?.trim();
-      if (candidateToken == null || candidateToken.isEmpty) {
-        try {
-          candidateToken = (await _secureStorage.read(
-            key: StorageKeys.fcmToken,
-          ))?.trim();
-        } catch (_) {}
-      }
-      if (candidateToken == null || candidateToken.isEmpty) {
-        try {
-          candidateToken = (await _messagingClient.getToken())?.trim();
-        } catch (_) {}
-      }
+      final candidateToken = await getCurrentTokenForLogout();
       if (candidateToken == null || candidateToken.isEmpty) {
         return;
       }

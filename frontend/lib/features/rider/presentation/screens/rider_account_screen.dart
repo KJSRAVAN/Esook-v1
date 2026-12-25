@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/routing/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/external_url_helper.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
+import '../../../auth/presentation/widgets/account_deletion_helper.dart';
 
 /// Account screen for the Rider portal.
 class RiderAccountScreen extends StatefulWidget {
@@ -26,6 +29,7 @@ class RiderAccountScreen extends StatefulWidget {
 
 class _RiderAccountScreenState extends State<RiderAccountScreen> {
   bool _isLoggingOut = false;
+  bool _isDeletingAccount = false;
 
   Future<void> _handleLogout() async {
     if (widget.authRepository == null) return;
@@ -225,11 +229,12 @@ class _RiderAccountScreenState extends State<RiderAccountScreen> {
           const SizedBox(height: 16),
 
           // 3. App Details
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
+          Material(
+            color: Colors.white,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              side: const BorderSide(color: Color(0xFFE2E8F0)),
             ),
             child: Column(
               children: [
@@ -244,6 +249,52 @@ class _RiderAccountScreenState extends State<RiderAccountScreen> {
                   title: const Text('Role', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
                   trailing: const Text('DRIVER', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFEA580C), fontSize: 13)),
                 ),
+                const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                ListTile(
+                  key: const Key('rider_privacy_policy_tile'),
+                  leading: const Icon(Icons.privacy_tip_outlined, color: Color(0xFF64748B)),
+                  title: const Text('Privacy Policy', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                  trailing: const Icon(Icons.open_in_new_rounded, size: 18, color: Color(0xFF94A3B8)),
+                  onTap: () => ExternalUrlHelper.openSafeUrl(AppConstants.privacyPolicyUrl),
+                ),
+                if (widget.authRepository != null) ...[
+                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                  ListTile(
+                    key: const Key('rider_delete_account_tile'),
+                    enabled: !_isDeletingAccount && !_isLoggingOut,
+                    leading: _isDeletingAccount
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.error,
+                            ),
+                          )
+                        : const Icon(Icons.delete_outline_rounded, color: AppColors.error),
+                    title: const Text(
+                      'Delete Account',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        color: AppColors.error,
+                      ),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.error),
+                    onTap: (_isDeletingAccount || _isLoggingOut)
+                        ? null
+                        : () async {
+                            setState(() => _isDeletingAccount = true);
+                            await showDeleteAccountFlow(
+                              context,
+                              authRepository: widget.authRepository!,
+                            );
+                            if (mounted) {
+                              setState(() => _isDeletingAccount = false);
+                            }
+                          },
+                  ),
+                ],
               ],
             ),
           ),

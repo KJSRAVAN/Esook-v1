@@ -11,12 +11,16 @@ class StoreOrderCard extends StatelessWidget {
   final OrderModel order;
   final VoidCallback? onTap;
   final ValueChanged<OrderStatus>? onQuickStatusChange;
+  final bool isUpdating;
+  final OrderStatus? updatingStatus;
 
   const StoreOrderCard({
     super.key,
     required this.order,
     this.onTap,
     this.onQuickStatusChange,
+    this.isUpdating = false,
+    this.updatingStatus,
   });
 
   Color _getStatusBgColor(OrderStatus status) {
@@ -250,10 +254,23 @@ class StoreOrderCard extends StatelessWidget {
     return false;
   }
 
+  Widget _buildSpinner({Color color = Colors.white}) {
+    return SizedBox(
+      width: 14,
+      height: 14,
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        valueColor: AlwaysStoppedAnimation<Color>(color),
+      ),
+    );
+  }
+
   Widget _buildQuickActionButton(BuildContext context) {
     final isPickup = order.fulfillment == FulfillmentType.pickup;
     switch (order.status) {
       case OrderStatus.pending:
+        final isRejecting = isUpdating && updatingStatus == OrderStatus.rejected;
+        final isAccepting = isUpdating && updatingStatus == OrderStatus.accepted;
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -269,8 +286,12 @@ class StoreOrderCard extends StatelessWidget {
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              onPressed: () => onQuickStatusChange?.call(OrderStatus.rejected),
-              child: const Text('Reject'),
+              onPressed: isUpdating
+                  ? null
+                  : () => onQuickStatusChange?.call(OrderStatus.rejected),
+              child: isRejecting
+                  ? _buildSpinner(color: AppColors.error)
+                  : const Text('Reject'),
             ),
             const SizedBox(width: 8),
             ElevatedButton(
@@ -283,12 +304,18 @@ class StoreOrderCard extends StatelessWidget {
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              onPressed: () => onQuickStatusChange?.call(OrderStatus.accepted),
-              child: const Text('Accept Order'),
+              onPressed: isUpdating
+                  ? null
+                  : () => onQuickStatusChange?.call(OrderStatus.accepted),
+              child: isAccepting
+                  ? _buildSpinner()
+                  : const Text('Accept Order'),
             ),
           ],
         );
       case OrderStatus.accepted:
+        final isPreparing =
+            isUpdating && updatingStatus == OrderStatus.preparing;
         return ElevatedButton(
           key: Key('order_prepare_btn_${order.id}'),
           style: ElevatedButton.styleFrom(
@@ -298,10 +325,16 @@ class StoreOrderCard extends StatelessWidget {
             minimumSize: Size.zero,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
-          onPressed: () => onQuickStatusChange?.call(OrderStatus.preparing),
-          child: const Text('Start Preparing'),
+          onPressed: isUpdating
+              ? null
+              : () => onQuickStatusChange?.call(OrderStatus.preparing),
+          child: isPreparing
+              ? _buildSpinner()
+              : const Text('Start Preparing'),
         );
       case OrderStatus.preparing:
+        final isMarkingReady =
+            isUpdating && updatingStatus == OrderStatus.ready;
         return ElevatedButton(
           key: Key(
             isPickup
@@ -318,11 +351,17 @@ class StoreOrderCard extends StatelessWidget {
             minimumSize: Size.zero,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
-          onPressed: () => onQuickStatusChange?.call(OrderStatus.ready),
-          child: Text(isPickup ? 'Ready for Pickup' : 'Mark Ready'),
+          onPressed: isUpdating
+              ? null
+              : () => onQuickStatusChange?.call(OrderStatus.ready),
+          child: isMarkingReady
+              ? _buildSpinner()
+              : Text(isPickup ? 'Ready for Pickup' : 'Mark Ready'),
         );
       case OrderStatus.ready:
         if (isPickup) {
+          final isCompleting =
+              isUpdating && updatingStatus == OrderStatus.delivered;
           return ElevatedButton(
             key: Key('order_complete_pickup_btn_${order.id}'),
             style: ElevatedButton.styleFrom(
@@ -332,8 +371,12 @@ class StoreOrderCard extends StatelessWidget {
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            onPressed: () => onQuickStatusChange?.call(OrderStatus.delivered),
-            child: const Text('Complete Pickup'),
+            onPressed: isUpdating
+                ? null
+                : () => onQuickStatusChange?.call(OrderStatus.delivered),
+            child: isCompleting
+                ? _buildSpinner()
+                : const Text('Complete Pickup'),
           );
         }
         return const SizedBox.shrink();

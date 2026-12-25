@@ -24,6 +24,9 @@ class FakeAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<Result<void>> deleteAccount() async => Result.success(null);
+
+  @override
   Future<Result<UserModel?>> checkSession() async => Result.success(null);
   @override
   Future<Result<UserModel>> getCurrentUser() async => Result.success(

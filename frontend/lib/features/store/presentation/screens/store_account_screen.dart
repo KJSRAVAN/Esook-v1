@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/routing/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_dimensions.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/external_url_helper.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/domain/models/user_role.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
+import '../../../auth/presentation/widgets/account_deletion_helper.dart';
 import '../../../admin/presentation/widgets/store_loyalty_dialog.dart';
 import '../widgets/store_scope.dart';
 
@@ -22,6 +25,7 @@ class StoreAccountScreen extends StatefulWidget {
 
 class _StoreAccountScreenState extends State<StoreAccountScreen> {
   bool _isLoggingOut = false;
+  bool _isDeletingAccount = false;
   UserModel? _currentUser;
   bool _isLoadingUser = true;
 
@@ -222,6 +226,74 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
                         ),
                       ),
                     ],
+                    const SizedBox(height: AppDimensions.spacingMd),
+                    Card(
+                      child: Column(
+                        children: [
+                          ListTile(
+                            key: const Key('store_privacy_policy_tile'),
+                            leading: const Icon(
+                              Icons.privacy_tip_outlined,
+                              color: AppColors.primary,
+                            ),
+                            title: const Text(
+                              'Privacy Policy',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            trailing: const Icon(
+                              Icons.open_in_new_rounded,
+                              size: 18,
+                            ),
+                            onTap: () => ExternalUrlHelper.openSafeUrl(
+                              AppConstants.privacyPolicyUrl,
+                            ),
+                          ),
+                          const Divider(height: 1),
+                          ListTile(
+                            key: const Key('store_delete_account_tile'),
+                            enabled: !_isDeletingAccount && !_isLoggingOut,
+                            leading: _isDeletingAccount
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: AppColors.error,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: AppColors.error,
+                                  ),
+                            title: const Text(
+                              'Delete Account',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.error,
+                              ),
+                            ),
+                            trailing: const Icon(
+                              Icons.chevron_right_rounded,
+                              color: AppColors.error,
+                            ),
+                            onTap: (_isDeletingAccount || _isLoggingOut)
+                                ? null
+                                : () async {
+                                    setState(() => _isDeletingAccount = true);
+                                    await showDeleteAccountFlow(
+                                      context,
+                                      authRepository: _authRepo,
+                                    );
+                                    if (mounted) {
+                                      setState(
+                                        () => _isDeletingAccount = false,
+                                      );
+                                    }
+                                  },
+                          ),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: AppDimensions.spacingLg),
 
                     // Sign Out Button

@@ -754,5 +754,103 @@ void main() {
       expect(find.text('Phone number cannot exceed 20 characters'), findsOneWidget);
       expect(repository.lastUpdatedPhone, isNull);
     });
+
+    testWidgets(
+      'keeps Cancel and Save Changes within dialog bounds on 360x800 mobile viewport',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        const existingStore = AdminStoreModel(
+          id: 'store-mobile-1',
+          name: 'Mobile Branch',
+          area: 'Riyadh',
+          areaId: _liveRiyadhId,
+          phone: '+966112345678',
+          isActive: true,
+        );
+
+        await tester.pumpWidget(
+          buildTestableWidget(
+            EditStoreDialog(
+              store: existingStore,
+              storesRepository: repository,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        final dialogRect = tester.getRect(find.byType(Dialog));
+        final cancelRect = tester.getRect(find.text('Cancel'));
+        final saveButtonFinder = find.byKey(
+          const Key('submit_edit_store_button'),
+        );
+        final saveRect = tester.getRect(saveButtonFinder);
+
+        expect(cancelRect.left, greaterThanOrEqualTo(dialogRect.left));
+        expect(cancelRect.right, lessThanOrEqualTo(dialogRect.right));
+        expect(saveRect.left, greaterThanOrEqualTo(dialogRect.left));
+        expect(saveRect.right, lessThanOrEqualTo(dialogRect.right));
+
+        await tester.tap(saveButtonFinder);
+        await tester.pumpAndSettle();
+        expect(repository.lastUpdatedStoreId, 'store-mobile-1');
+      },
+    );
+
+    testWidgets(
+      'stacks Cancel and Save Changes cleanly without overflow on 320x640 viewport',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        const existingStore = AdminStoreModel(
+          id: 'store-mobile-2',
+          name: 'Compact Branch',
+          area: 'Jeddah',
+          areaId: _liveJeddahId,
+          phone: '+966122345678',
+          isActive: true,
+        );
+
+        await tester.pumpWidget(
+          buildTestableWidget(
+            EditStoreDialog(
+              store: existingStore,
+              storesRepository: repository,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        final dialogRect = tester.getRect(find.byType(Dialog));
+        final cancelRect = tester.getRect(find.text('Cancel'));
+        final saveButtonFinder = find.byKey(
+          const Key('submit_edit_store_button'),
+        );
+        final saveRect = tester.getRect(saveButtonFinder);
+
+        expect(cancelRect.left, greaterThanOrEqualTo(dialogRect.left));
+        expect(cancelRect.right, lessThanOrEqualTo(dialogRect.right));
+        expect(saveRect.left, greaterThanOrEqualTo(dialogRect.left));
+        expect(saveRect.right, lessThanOrEqualTo(dialogRect.right));
+
+        await tester.tap(saveButtonFinder);
+        await tester.pumpAndSettle();
+        expect(repository.lastUpdatedStoreId, 'store-mobile-2');
+      },
+    );
   });
 }

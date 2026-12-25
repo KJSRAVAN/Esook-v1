@@ -6,6 +6,7 @@ import 'package:esouq/features/customer/domain/models/store_model.dart';
 import 'package:esouq/features/customer/presentation/widgets/store_card.dart';
 import 'package:esouq/features/customer/presentation/widgets/store_selection_view.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../mocks/mock_store_repository.dart';
@@ -19,9 +20,19 @@ class _FakeLocationClient implements LocationPlatformClient {
   );
   int requestCalls = 0;
   int openSettingsCalls = 0;
+  Duration? coordsDelay;
+  Object? coordsError;
 
   @override
-  Future<LocationCoordinates?> getCurrentCoordinates() async => coords;
+  Future<LocationCoordinates?> getCurrentCoordinates() async {
+    if (coordsDelay != null) {
+      await Future<void>.delayed(coordsDelay!);
+    }
+    if (coordsError != null) {
+      throw coordsError!;
+    }
+    return coords;
+  }
 
   @override
   Future<LocationPermissionState> getPermissionStatus() async => status;
@@ -221,6 +232,104 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(mockStoreRepo.getNearbyStoresCallCount, 1);
+      },
+    );
+
+    testWidgets(
+      'stops loading after 6s timeout, ignores stale nearby response, and falls back to available supermarkets',
+      (tester) async {
+        final fakeClient = _FakeLocationClient()
+          ..status = LocationPermissionState.granted
+          ..requestOutcome = LocationPermissionState.granted
+          ..coordsDelay = const Duration(milliseconds: 250);
+        final locationService = LocationService(client: fakeClient);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(
+              body: StoreSelectionView(
+                storeRepository: mockStoreRepo,
+                locationService: locationService,
+                nearbyTimeout: const Duration(milliseconds: 80),
+                onStoreSelected: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('nearby_stores_button')));
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pumpAndSettle();
+
+        // Wait past fakeClient.coordsDelay to confirm stale location doesn't hijack UI
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.byKey(const Key('nearby_location_notice')), findsOneWidget);
+        expect(
+          find.textContaining('Location lookup timed out'),
+          findsOneWidget,
+        );
+        expect(find.text('eSOuQ Olaya Flagship'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'handles empty nearby results with clear message and falls back to all available supermarkets',
+      (tester) async {
+        final fakeClient = _FakeLocationClient()
+          ..status = LocationPermissionState.granted
+          ..requestOutcome = LocationPermissionState.granted;
+        final locationService = LocationService(client: fakeClient);
+        mockStoreRepo.getNearbyStoresResult = Result.success(const []);
+
+        await tester.pumpWidget(
+          buildWidget(onStoreSelected: (_) {}, locationService: locationService),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('nearby_stores_button')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('No nearby supermarkets found'),
+          findsOneWidget,
+        );
+        expect(find.byType(StoreCard), findsNWidgets(2));
+        expect(find.text('eSOuQ Olaya Flagship'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'distinguishes GPS disabled error from empty stores and falls back to all stores',
+      (tester) async {
+        final fakeClient = _FakeLocationClient()
+          ..status = LocationPermissionState.granted
+          ..requestOutcome = LocationPermissionState.granted
+          ..coordsError = PlatformException(
+            code: 'LOCATION_DISABLED',
+            message: 'GPS disabled',
+          );
+        final locationService = LocationService(client: fakeClient);
+
+        await tester.pumpWidget(
+          buildWidget(onStoreSelected: (_) {}, locationService: locationService),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('nearby_stores_button')));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(
+          find.textContaining('GPS / location services are disabled'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('No nearby supermarkets'), findsNothing);
+        expect(find.byType(StoreCard), findsNWidgets(2));
       },
     );
   });

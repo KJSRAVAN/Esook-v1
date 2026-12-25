@@ -38,6 +38,7 @@ class AdminDashboardScreen extends StatefulWidget {
 
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   bool _isLoading = true;
+  bool _hasLoadedInitial = false;
   String? _errorMessage;
   String? _warningMessage;
 
@@ -54,7 +55,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _loadDashboardData();
+    if (!_hasLoadedInitial) {
+      _hasLoadedInitial = true;
+      _loadDashboardData();
+    }
   }
 
   Future<void> _loadDashboardData() async {
@@ -64,8 +68,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       _warningMessage = null;
     });
 
-    final usersResult = await _usersRepo.getUsers(page: 1, limit: 100);
-    final storesResult = await _storesRepo.getStores();
+    final results = await Future.wait<dynamic>([
+      _usersRepo.getUsers(page: 1, limit: 100),
+      _storesRepo.getStores(),
+    ]);
+    final usersResult = results[0];
+    final storesResult = results[1];
 
     if (!mounted) return;
 
@@ -333,6 +341,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             child: Column(
               children: [
                 ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
                   leading: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
@@ -347,15 +359,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       size: 20,
                     ),
                   ),
-                  title: const Text('Store Management'),
-                  subtitle: const Text(
-                    'Onboard new supermarket locations, update addresses and status',
+                  title: const Text(
+                    'Store Management',
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => widget.onNavigateTab?.call(1),
                 ),
                 const Divider(height: 1),
                 ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
                   leading: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
@@ -370,15 +386,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       size: 20,
                     ),
                   ),
-                  title: const Text('User Directory'),
-                  subtitle: const Text(
-                    'View customer accounts, staff rosters, and role assignments',
+                  title: const Text(
+                    'User Directory',
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => widget.onNavigateTab?.call(2),
                 ),
                 const Divider(height: 1),
                 ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
                   leading: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
@@ -393,15 +413,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       size: 20,
                     ),
                   ),
-                  title: const Text('Rider / Driver Management'),
-                  subtitle: const Text(
-                    'Register new delivery partners and manage fleet credentials',
+                  title: const Text(
+                    'Rider / Driver Management',
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => widget.onNavigateTab?.call(3),
                 ),
                 const Divider(height: 1),
                 ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
                   leading: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
@@ -416,9 +440,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       size: 20,
                     ),
                   ),
-                  title: const Text('Orders Oversight'),
-                  subtitle: const Text(
-                    'Monitor store fulfillment and active deliveries',
+                  title: const Text(
+                    'Orders Oversight',
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => widget.onNavigateTab?.call(4),
@@ -426,6 +450,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 const Divider(height: 1),
                 ListTile(
                   key: const Key('admin_global_banners_tile'),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
                   leading: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
@@ -440,9 +468,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       size: 20,
                     ),
                   ),
-                  title: const Text('Global Banners'),
-                  subtitle: const Text(
-                    'Upload, schedule, and order customer-facing home/login banners',
+                  title: const Text(
+                    'Global Banners',
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {

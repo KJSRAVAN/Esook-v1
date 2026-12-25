@@ -225,5 +225,88 @@ void main() {
         expect(find.text('Loyalty Points Settings'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'keeps dialog open and shows error if server returns a different maxDiscountPercent',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1000);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final transport = MockTransport();
+        transport.postResponseBody = jsonEncode({
+          'isEnabled': true,
+          'pointsPerCurrencyUnit': 0.10,
+          'maxDiscountPercent': 50.0,
+        });
+
+        await tester.pumpWidget(buildTestHost(transport: transport));
+
+        await tester.tap(find.byKey(const Key('open_dialog_btn')));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('loyalty_max_discount_percent_input')),
+          '75',
+        );
+        await tester.pumpAndSettle();
+
+        final saveBtn = find.byKey(const Key('loyalty_save_btn'));
+        await tester.ensureVisible(saveBtn);
+        await tester.tap(saveBtn);
+        await tester.pumpAndSettle();
+
+        expect(transport.lastPostBody['maxDiscountPercent'], equals(75.0));
+        expect(
+          find.text(
+            'Server did not persist maximum discount (75%). Current server value is 50%.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Loyalty Points Settings'), findsOneWidget);
+        expect(
+          find.text('Loyalty points configuration saved successfully!'),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'closes with success message when server confirms persisted maxDiscountPercent',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1000);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final transport = MockTransport();
+        transport.postResponseBody = jsonEncode({
+          'isEnabled': true,
+          'pointsPerCurrencyUnit': 0.10,
+          'maxDiscountPercent': 75.0,
+        });
+
+        await tester.pumpWidget(buildTestHost(transport: transport));
+
+        await tester.tap(find.byKey(const Key('open_dialog_btn')));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('loyalty_max_discount_percent_input')),
+          '75',
+        );
+        await tester.pumpAndSettle();
+
+        final saveBtn = find.byKey(const Key('loyalty_save_btn'));
+        await tester.ensureVisible(saveBtn);
+        await tester.tap(saveBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Loyalty Points Settings'), findsNothing);
+        expect(
+          find.text('Loyalty points configuration saved successfully!'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }

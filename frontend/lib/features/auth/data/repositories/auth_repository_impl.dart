@@ -426,7 +426,38 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<Result<void>> deleteAccount() async {
+    try {
+      await _apiClient.delete<dynamic>('/users/me');
+      await _clearLocalSession();
+      return Result.success(null);
+    } on AppException catch (e) {
+      return Result.failure(AppFailure.fromException(e));
+    } catch (e) {
+      return Result.failure(
+        UnknownFailure(message: 'Failed to delete account: $e'),
+      );
+    }
+  }
+
+  Future<void> _clearLocalSession() async {
+    await _pushService?.clearSession();
+    await _secureStorage.delete(key: StorageKeys.authToken);
+    await _secureStorage.delete(key: StorageKeys.refreshToken);
+    await _secureStorage.delete(key: StorageKeys.userId);
+    await _secureStorage.delete(key: StorageKeys.userRole);
+    await _secureStorage.delete(key: StorageKeys.wishlistItems);
+    _currentUser = null;
+  }
+
+  @override
   Future<void> logout() async {
+    String? fcmToken;
+    try {
+      fcmToken = await _pushService?.getCurrentTokenForLogout();
+    } catch (_) {
+      // Best-effort FCM lookup; must not prevent logout
+    }
     try {
       await _pushService?.unregisterTokenBeforeLogout();
     } catch (_) {
@@ -439,19 +470,16 @@ class AuthRepositoryImpl implements AuthRepository {
       if (refreshToken != null && refreshToken.isNotEmpty) {
         await _apiClient.post<dynamic>(
           '/auth/logout',
-          body: {'refreshToken': refreshToken},
+          body: {
+            'refreshToken': refreshToken,
+            if (fcmToken != null && fcmToken.isNotEmpty) 'fcmToken': fcmToken,
+          },
         );
       }
     } catch (_) {
       // Best-effort server notification; local credentials must always be cleared
     } finally {
-      await _pushService?.clearSession();
-      await _secureStorage.delete(key: StorageKeys.authToken);
-      await _secureStorage.delete(key: StorageKeys.refreshToken);
-      await _secureStorage.delete(key: StorageKeys.userId);
-      await _secureStorage.delete(key: StorageKeys.userRole);
-      await _secureStorage.delete(key: StorageKeys.wishlistItems);
-      _currentUser = null;
+      await _clearLocalSession();
     }
   }
 }

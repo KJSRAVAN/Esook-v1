@@ -54,42 +54,26 @@ void main() {
     loyaltyPointsPerUnit: 8,
   );
 
-  group('ThemeController & Dark/Light Mode persistence', () {
-    test('defaults to light, toggles immediately, and persists across reload', () async {
+  group('Light-only theme enforcement', () {
+    test('ThemeController enforces Light Mode permanently even if dark is requested or stored', () async {
       final storage = InMemorySecureStorage();
+      await storage.write(key: StorageKeys.themeMode, value: 'dark');
       final controller = ThemeController(secureStorage: storage);
+      await controller.load();
 
       expect(controller.themeMode, ThemeMode.light);
       expect(controller.isDarkMode, isFalse);
 
-      var notified = 0;
-      controller.addListener(() => notified++);
-
       await controller.toggleDarkMode(true);
-      expect(controller.themeMode, ThemeMode.dark);
-      expect(controller.isDarkMode, isTrue);
-      expect(notified, 1);
-      expect(await storage.read(key: StorageKeys.themeMode), 'dark');
-
-      // Simulate app restart with a fresh controller backed by the same storage
-      final restartedController = ThemeController(secureStorage: storage);
-      await restartedController.load();
-      expect(restartedController.themeMode, ThemeMode.dark);
-      expect(restartedController.isDarkMode, isTrue);
-
-      await restartedController.toggleDarkMode(false);
-      expect(restartedController.themeMode, ThemeMode.light);
-      expect(await storage.read(key: StorageKeys.themeMode), 'light');
+      expect(controller.themeMode, ThemeMode.light);
+      expect(controller.isDarkMode, isFalse);
     });
 
     testWidgets(
-      'EsouqApp restores persisted dark theme on launch and updates live when toggled',
+      'EsouqApp stays permanently in Light Mode even when dark preference exists in storage',
       (tester) async {
         final storage = InMemorySecureStorage();
         await storage.write(key: StorageKeys.themeMode, value: 'dark');
-
-        final themeController = ThemeController(secureStorage: storage);
-        await themeController.load();
 
         const config = AppConfig(
           apiBaseUrl: 'https://test.esouq.com',
@@ -104,27 +88,18 @@ void main() {
             secureStorage: storage,
             apiClient: DefaultApiClient(baseUrl: config.apiBaseUrl),
             authRepository: mockAuthRepo,
-            themeController: themeController,
           ),
         );
         await tester.pumpAndSettle();
 
         final ctx = tester.element(find.byType(Scaffold).first);
-        expect(Theme.of(ctx).brightness, Brightness.dark);
-
-        await themeController.toggleDarkMode(false);
-        await tester.pumpAndSettle();
-
-        final updatedCtx = tester.element(find.byType(Scaffold).first);
-        expect(Theme.of(updatedCtx).brightness, Brightness.light);
+        expect(Theme.of(ctx).brightness, Brightness.light);
       },
     );
 
     testWidgets(
-      'Dark Mode switch in CustomerAccountScreen updates ThemeScope immediately and persists',
+      'CustomerAccountScreen does not expose Dark Mode or Appearance toggle',
       (tester) async {
-        final storage = InMemorySecureStorage();
-        final themeController = ThemeController(secureStorage: storage);
         final authRepo = MockAuthRepository();
         const user = UserModel(
           id: 'usr-1',
@@ -136,43 +111,23 @@ void main() {
         );
 
         await tester.pumpWidget(
-          ThemeScope(
-            controller: themeController,
-            child: ListenableBuilder(
-              listenable: themeController,
-              builder: (_, __) => MaterialApp(
-                theme: AppTheme.lightTheme,
-                darkTheme: AppTheme.darkTheme,
-                themeMode: themeController.themeMode,
-                home: CustomerAccountScreen(
-                  authRepository: authRepo,
-                  initialUser: user,
-                ),
-              ),
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: CustomerAccountScreen(
+              authRepository: authRepo,
+              initialUser: user,
             ),
           ),
         );
         await tester.pumpAndSettle();
 
+        expect(find.byKey(const Key('account_appearance_card')), findsNothing);
+        expect(find.byKey(const Key('account_dark_mode_switch')), findsNothing);
+        expect(find.text('Dark Mode'), findsNothing);
         expect(
           Theme.of(tester.element(find.byType(CustomerAccountScreen))).brightness,
           Brightness.light,
         );
-
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('account_dark_mode_switch')),
-          120,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.tap(find.byKey(const Key('account_dark_mode_switch')));
-        await tester.pumpAndSettle();
-
-        expect(themeController.isDarkMode, isTrue);
-        expect(
-          Theme.of(tester.element(find.byType(CustomerAccountScreen))).brightness,
-          Brightness.dark,
-        );
-        expect(await storage.read(key: StorageKeys.themeMode), 'dark');
       },
     );
   });
@@ -513,7 +468,7 @@ void main() {
           await tester.pumpAndSettle();
         }
 
-        // 1. Customer A logs in, saves Product A, and enables Dark Mode
+        // 1. Customer A logs in and saves Product A
         transport.nextUser = {
           'id': 'cust-alpha',
           'phone': '+966500000001',
@@ -530,14 +485,7 @@ void main() {
 
         await tester.tap(find.byKey(const Key('customer_nav_account')));
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('account_dark_mode_switch')),
-          100,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.tap(find.byKey(const Key('account_dark_mode_switch')));
-        await tester.pumpAndSettle();
-        expect(themeController.isDarkMode, isTrue);
+        expect(find.byKey(const Key('account_dark_mode_switch')), findsNothing);
 
         // Customer A signs out via Account screen
         final signOutBtnA = find.byKey(const Key('account_signout_button'));
@@ -546,9 +494,6 @@ void main() {
         await tester.tap(signOutBtnA);
         await tester.pumpAndSettle();
 
-        // Dark mode stays enabled at device level after logout
-        expect(themeController.isDarkMode, isTrue);
-        expect(await sharedStorage.read(key: StorageKeys.themeMode), 'dark');
         expect(await sharedStorage.read(key: StorageKeys.userId), isNull);
 
         // 2. Customer B logs into the same device -> sees empty wishlist, NOT Alpha's item
@@ -563,10 +508,10 @@ void main() {
         await authRepo.verifyOtp(phone: '+966500000002', code: '222222');
         await pumpShellForLoggedInUser();
 
-        // Theme remains dark for Customer B
+        // App stays light for Customer B
         expect(
           Theme.of(tester.element(find.byType(CustomerShell))).brightness,
-          Brightness.dark,
+          Brightness.light,
         );
 
         // Open Wishlist from Market menu -> must be empty

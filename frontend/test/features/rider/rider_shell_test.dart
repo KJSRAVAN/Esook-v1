@@ -77,7 +77,11 @@ class FakeRiderRepository implements RiderRepository {
   }
 
   @override
-  Future<Result<List<RiderOrderModel>>> getHistory() async {
+  Future<Result<List<RiderOrderModel>>> getHistory({
+    int page = 1,
+    int limit = 20,
+    String? status,
+  }) async {
     return Result.success([]);
   }
 

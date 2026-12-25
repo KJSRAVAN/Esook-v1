@@ -73,7 +73,7 @@ class _StoreLoyaltyDialogState extends State<StoreLoyaltyDialog> {
     }
 
     _redemptionValueController = TextEditingController(text: '0.10');
-    _maxDiscountPercentController = TextEditingController(text: '50');
+    _maxDiscountPercentController = TextEditingController(text: '100');
 
     _loadConfig();
   }
@@ -83,6 +83,12 @@ class _StoreLoyaltyDialogState extends State<StoreLoyaltyDialog> {
     _redemptionValueController.dispose();
     _maxDiscountPercentController.dispose();
     super.dispose();
+  }
+
+  double? _parseNumber(dynamic val) {
+    if (val is num) return val.toDouble();
+    if (val is String) return double.tryParse(val.trim());
+    return null;
   }
 
   Future<void> _loadConfig() async {
@@ -109,9 +115,15 @@ class _StoreLoyaltyDialogState extends State<StoreLoyaltyDialog> {
         }
         setState(() => _isLoading = false);
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
-        setState(() => _isLoading = false);
+        final msg = e is AppException
+            ? 'Failed to load current loyalty settings: ${e.message}'
+            : 'Failed to load current loyalty settings.';
+        setState(() {
+          _isLoading = false;
+          _errorMessage = msg;
+        });
       }
     }
   }
@@ -156,6 +168,23 @@ class _StoreLoyaltyDialogState extends State<StoreLoyaltyDialog> {
       if (!mounted) return;
 
       if (res.isSuccess) {
+        if (res.data is Map<String, dynamic>) {
+          final data = res.data as Map<String, dynamic>;
+          final returnedMaxDiscount = _parseNumber(data['maxDiscountPercent']);
+          if (returnedMaxDiscount != null &&
+              (returnedMaxDiscount - maxDiscount).abs() > 0.01) {
+            _maxDiscountPercentController.text = returnedMaxDiscount.toString();
+            setState(() {
+              _isSaving = false;
+              _errorMessage =
+                  'Server did not persist maximum discount (${maxDiscount.toStringAsFixed(0)}%). Current server value is ${returnedMaxDiscount.toStringAsFixed(returnedMaxDiscount == returnedMaxDiscount.roundToDouble() ? 0 : 2)}%.';
+            });
+            return;
+          }
+          if (returnedMaxDiscount != null) {
+            _maxDiscountPercentController.text = returnedMaxDiscount.toString();
+          }
+        }
         Navigator.of(context).pop(true);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

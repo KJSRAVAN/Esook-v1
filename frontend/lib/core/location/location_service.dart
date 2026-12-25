@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -14,6 +16,15 @@ enum LocationPermissionState {
   unavailable,
 }
 
+/// Outcome of attempting to obtain the device's current coordinates.
+enum LocationLookupStatus {
+  success,
+  disabled,
+  timedOut,
+  permissionDenied,
+  unavailable,
+}
+
 /// Simple latitude/longitude pair returned on contextual location lookup.
 class LocationCoordinates {
   final double latitude;
@@ -23,6 +34,23 @@ class LocationCoordinates {
     required this.latitude,
     required this.longitude,
   });
+}
+
+/// Structured result of a coordinate lookup distinguishing disabled GPS,
+/// timeouts, permission issues, and unavailable hardware/services.
+class LocationLookupResult {
+  final LocationLookupStatus status;
+  final LocationCoordinates? coordinates;
+  final String? message;
+
+  const LocationLookupResult({
+    required this.status,
+    this.coordinates,
+    this.message,
+  });
+
+  bool get isSuccess =>
+      status == LocationLookupStatus.success && coordinates != null;
 }
 
 /// Abstraction over platform location permissions and coordinate retrieval.
@@ -153,7 +181,8 @@ class LocationService {
   Future<LocationPermissionState> getPermissionStatus() async {
     var status = await _client.getPermissionStatus();
     if (status == LocationPermissionState.denied && await _wasPrompted()) {
-      final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      final isAndroid =
+          !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
       if (!isAndroid || _client is! NativeLocationPlatformClient) {
         status = LocationPermissionState.permanentlyDenied;
       }
@@ -184,8 +213,62 @@ class LocationService {
     return result;
   }
 
-  Future<LocationCoordinates?> getCurrentCoordinates() =>
-      _client.getCurrentCoordinates();
+  Future<LocationCoordinates?> getCurrentCoordinates() async {
+    final detailed = await getCurrentCoordinatesWithStatus();
+    return detailed.coordinates;
+  }
+
+  Future<LocationLookupResult> getCurrentCoordinatesWithStatus({
+    Duration timeout = const Duration(seconds: 6),
+  }) async {
+    try {
+      final coords = await _client.getCurrentCoordinates().timeout(timeout);
+      if (coords == null) {
+        return const LocationLookupResult(
+          status: LocationLookupStatus.unavailable,
+          message: 'Unable to determine your current location.',
+        );
+      }
+      return LocationLookupResult(
+        status: LocationLookupStatus.success,
+        coordinates: coords,
+      );
+    } on TimeoutException {
+      return const LocationLookupResult(
+        status: LocationLookupStatus.timedOut,
+        message: 'Location lookup timed out.',
+      );
+    } on PlatformException catch (e) {
+      switch (e.code) {
+        case 'LOCATION_DISABLED':
+          return LocationLookupResult(
+            status: LocationLookupStatus.disabled,
+            message:
+                e.message ?? 'Device GPS / location services are disabled.',
+          );
+        case 'TIMEOUT':
+          return LocationLookupResult(
+            status: LocationLookupStatus.timedOut,
+            message: e.message ?? 'Timed out obtaining device location.',
+          );
+        case 'PERMISSION_DENIED':
+          return LocationLookupResult(
+            status: LocationLookupStatus.permissionDenied,
+            message: e.message ?? 'Location permission is not granted.',
+          );
+        default:
+          return LocationLookupResult(
+            status: LocationLookupStatus.unavailable,
+            message: e.message ?? 'Location service is unavailable.',
+          );
+      }
+    } catch (_) {
+      return const LocationLookupResult(
+        status: LocationLookupStatus.unavailable,
+        message: 'Unable to read your current location.',
+      );
+    }
+  }
 
   Future<bool> openAppSettings() => _client.openAppSettings();
 

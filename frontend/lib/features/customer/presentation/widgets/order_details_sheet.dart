@@ -164,6 +164,9 @@ class _OrderDetailsSheetState extends State<OrderDetailsSheet> {
             _order = updatedOrder;
             _isCancelling = false;
           });
+          CustomerScope.pointsNotifierOf(
+            context,
+          )?.loadForStore(updatedOrder.storeId);
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Order cancelled successfully.'),

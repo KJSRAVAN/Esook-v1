@@ -179,15 +179,15 @@ class _EditStoreDialogState extends State<EditStoreDialog> {
           padding: const EdgeInsets.all(AppDimensions.spacingLg),
           child: Form(
             key: _formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Row(
                         children: [
                           Container(
                             padding: const EdgeInsets.all(8),
@@ -204,145 +204,203 @@ class _EditStoreDialogState extends State<EditStoreDialog> {
                             ),
                           ),
                           const SizedBox(width: AppDimensions.spacingSm),
-                          Text(
-                            'Edit Store',
-                            style: AppTextStyles.titleMedium.copyWith(
-                              fontWeight: FontWeight.w700,
+                          Flexible(
+                            child: Text(
+                              'Edit Store',
+                              style: AppTextStyles.titleMedium.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                        onPressed: _isSubmitting
-                            ? null
-                            : () => Navigator.of(context).pop(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppDimensions.spacingMd),
-
-                  if (_errorMessage != null)
-                    Container(
-                      padding: const EdgeInsets.all(AppDimensions.spacingSm),
-                      margin: const EdgeInsets.only(
-                        bottom: AppDimensions.spacingSm,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.error.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(
-                          AppDimensions.radiusSm,
-                        ),
-                        border: Border.all(
-                          color: AppColors.error.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Text(
-                        _errorMessage!,
-                        style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.error,
-                        ),
-                      ),
                     ),
-
-                  // Store Name
-                  AuthTextField(
-                    key: const Key('edit_store_name_field'),
-                    controller: _nameController,
-                    label: 'Store Name',
-                    prefixIcon: Icons.storefront_rounded,
-                    enabled: !_isSubmitting,
-                    validator: (val) {
-                      if (val == null || val.trim().isEmpty) {
-                        return 'Please enter store name';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: AppDimensions.spacingSm),
-
-                  // Delivery Area Dropdown (live GET /stores/areas + Saudi cities + manual entry)
-                  StoreAreaDropdownField(
-                    dropdownKey: const Key('edit_store_area_dropdown'),
-                    manualFieldKey: const Key('edit_store_manual_area_field'),
-                    areas: _areas,
-                    selectedAreaId: _selectedAreaId,
-                    manualAreaController: _manualAreaController,
-                    isLoading: _isLoadingAreas,
-                    isEnabled: !_isSubmitting,
-                    errorMessage: _areasErrorMessage,
-                    onRetry: _loadAreas,
-                    onChanged: (val) => setState(() => _selectedAreaId = val),
-                  ),
-                  const SizedBox(height: AppDimensions.spacingSm),
-
-                  // Address
-                  AuthTextField(
-                    key: const Key('edit_store_address_field'),
-                    controller: _addressController,
-                    label: 'Address',
-                    prefixIcon: Icons.map_outlined,
-                    enabled: !_isSubmitting,
-                  ),
-                  const SizedBox(height: AppDimensions.spacingSm),
-
-                  // Phone
-                  AuthTextField(
-                    key: const Key('edit_store_phone_field'),
-                    controller: _phoneController,
-                    label: 'Phone',
-                    prefixIcon: Icons.phone_outlined,
-                    keyboardType: TextInputType.phone,
-                    enabled: !_isSubmitting,
-                    validator: SaudiPhoneHelper.validateStorePhone,
-                  ),
-                  const SizedBox(height: AppDimensions.spacingSm),
-
-                  // Active Switch
-                  SwitchListTile(
-                    key: const Key('edit_store_active_switch'),
-                    value: _isActive,
-                    activeThumbColor: AppColors.primary,
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Store Active Status'),
-                    subtitle: Text(
-                      _isActive
-                          ? 'Store is open and visible to customers'
-                          : 'Store is disabled and hidden from customers',
-                      style: AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => Navigator.of(context).pop(),
                     ),
-                    onChanged: _isSubmitting
+                  ],
+                ),
+                const SizedBox(height: AppDimensions.spacingMd),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_errorMessage != null)
+                          Container(
+                            padding: const EdgeInsets.all(
+                              AppDimensions.spacingSm,
+                            ),
+                            margin: const EdgeInsets.only(
+                              bottom: AppDimensions.spacingSm,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.error.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(
+                                AppDimensions.radiusSm,
+                              ),
+                              border: Border.all(
+                                color: AppColors.error.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Text(
+                              _errorMessage!,
+                              style: AppTextStyles.bodySmall.copyWith(
+                                color: AppColors.error,
+                              ),
+                            ),
+                          ),
+
+                        // Store Name
+                        AuthTextField(
+                          key: const Key('edit_store_name_field'),
+                          controller: _nameController,
+                          label: 'Store Name',
+                          prefixIcon: Icons.storefront_rounded,
+                          enabled: !_isSubmitting,
+                          validator: (val) {
+                            if (val == null || val.trim().isEmpty) {
+                              return 'Please enter store name';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: AppDimensions.spacingSm),
+
+                        // Delivery Area Dropdown (live GET /stores/areas + Saudi cities + manual entry)
+                        StoreAreaDropdownField(
+                          dropdownKey: const Key('edit_store_area_dropdown'),
+                          manualFieldKey: const Key(
+                            'edit_store_manual_area_field',
+                          ),
+                          areas: _areas,
+                          selectedAreaId: _selectedAreaId,
+                          manualAreaController: _manualAreaController,
+                          isLoading: _isLoadingAreas,
+                          isEnabled: !_isSubmitting,
+                          errorMessage: _areasErrorMessage,
+                          onRetry: _loadAreas,
+                          onChanged: (val) =>
+                              setState(() => _selectedAreaId = val),
+                        ),
+                        const SizedBox(height: AppDimensions.spacingSm),
+
+                        // Address
+                        AuthTextField(
+                          key: const Key('edit_store_address_field'),
+                          controller: _addressController,
+                          label: 'Address',
+                          prefixIcon: Icons.map_outlined,
+                          enabled: !_isSubmitting,
+                        ),
+                        const SizedBox(height: AppDimensions.spacingSm),
+
+                        // Phone
+                        AuthTextField(
+                          key: const Key('edit_store_phone_field'),
+                          controller: _phoneController,
+                          label: 'Phone',
+                          prefixIcon: Icons.phone_outlined,
+                          keyboardType: TextInputType.phone,
+                          enabled: !_isSubmitting,
+                          validator: SaudiPhoneHelper.validateStorePhone,
+                        ),
+                        const SizedBox(height: AppDimensions.spacingSm),
+
+                        // Active Switch
+                        SwitchListTile(
+                          key: const Key('edit_store_active_switch'),
+                          value: _isActive,
+                          activeThumbColor: AppColors.primary,
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Store Active Status'),
+                          subtitle: Text(
+                            _isActive
+                                ? 'Store is open and visible to customers'
+                                : 'Store is disabled and hidden from customers',
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          onChanged: _isSubmitting
+                              ? null
+                              : (val) => setState(() => _isActive = val),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppDimensions.spacingMd),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cancelButton = TextButton(
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      child: const Text('Cancel'),
+                    );
+                    final submitCallback =
+                        (_isLoadingAreas || _areasErrorMessage != null)
                         ? null
-                        : (val) => setState(() => _isActive = val),
-                  ),
-                  const SizedBox(height: AppDimensions.spacingLg),
+                        : _handleSubmit;
 
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: _isSubmitting
-                            ? null
-                            : () => Navigator.of(context).pop(),
-                        child: const Text('Cancel'),
-                      ),
-                      const SizedBox(width: AppDimensions.spacingSm),
-                      AuthPrimaryButton(
-                        key: const Key('submit_edit_store_button'),
-                        label: 'Save Changes',
-                        width: 240,
-                        isLoading: _isSubmitting,
-                        onPressed:
-                            (_isLoadingAreas || _areasErrorMessage != null)
-                            ? null
-                            : _handleSubmit,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                    if (constraints.maxWidth >= 340) {
+                      return Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          cancelButton,
+                          const SizedBox(width: AppDimensions.spacingSm),
+                          AuthPrimaryButton(
+                            key: const Key('submit_edit_store_button'),
+                            label: 'Save Changes',
+                            width: 240,
+                            isLoading: _isSubmitting,
+                            onPressed: submitCallback,
+                          ),
+                        ],
+                      );
+                    }
+
+                    if (constraints.maxWidth >= 310) {
+                      return Row(
+                        children: [
+                          cancelButton,
+                          const SizedBox(width: AppDimensions.spacingSm),
+                          Expanded(
+                            child: AuthPrimaryButton(
+                              key: const Key('submit_edit_store_button'),
+                              label: 'Save Changes',
+                              width: double.infinity,
+                              isLoading: _isSubmitting,
+                              onPressed: submitCallback,
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AuthPrimaryButton(
+                          key: const Key('submit_edit_store_button'),
+                          label: 'Save Changes',
+                          width: double.infinity,
+                          isLoading: _isSubmitting,
+                          onPressed: submitCallback,
+                        ),
+                        const SizedBox(height: AppDimensions.spacingSm),
+                        cancelButton,
+                      ],
+                    );
+                  },
+                ),
+              ],
             ),
           ),
         ),

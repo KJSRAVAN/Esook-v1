@@ -4,7 +4,10 @@ import 'dart:html' as html;
 
 Future<({double lat, double lng})?> getBrowserPositionImpl() async {
   try {
-    final pos = await html.window.navigator.geolocation.getCurrentPosition();
+    final pos = await html.window.navigator.geolocation.getCurrentPosition(
+      enableHighAccuracy: false,
+      timeout: const Duration(milliseconds: 5500),
+    );
     final coords = pos.coords;
     if (coords == null) return null;
     final lat = coords.latitude?.toDouble();

@@ -267,6 +267,17 @@ class MockAuthRepository implements AuthRepository {
     return Result.success(fallback);
   }
 
+  Result<void>? deleteAccountResult;
+  int deleteAccountCallCount = 0;
+
+  @override
+  Future<Result<void>> deleteAccount() async {
+    deleteAccountCallCount++;
+    if (deleteAccountResult != null) return deleteAccountResult!;
+    currentUser = null;
+    return Result.success(null);
+  }
+
   @override
   Future<void> logout() async {
     logoutCallCount++;

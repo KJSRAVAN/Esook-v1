@@ -48,6 +48,7 @@ class StoreDashboardScreen extends StatefulWidget {
 
 class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
   bool _isLoading = true;
+  bool _hasLoadedInitial = false;
   bool _isUploadingIcon = false;
   int _bannerRefreshVersion = 0;
   String? _errorMessage;
@@ -68,7 +69,10 @@ class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _loadDashboardData();
+    if (!_hasLoadedInitial) {
+      _hasLoadedInitial = true;
+      _loadDashboardData();
+    }
   }
 
   Future<void> _loadDashboardData() async {
@@ -94,12 +98,16 @@ class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
     final productsFuture = _productsRepo.getStoreProducts(storeId);
     final storeFuture = apiClient != null
         ? StoreRepositoryImpl(apiClient: apiClient).getStoreById(storeId)
-        : null;
+        : Future.value(null);
 
-    final results = await Future.wait([ordersFuture, productsFuture]);
-    final storeResult = storeFuture != null ? await storeFuture : null;
-    final ordersRes = results[0] as dynamic;
-    final productsRes = results[1] as dynamic;
+    final results = await Future.wait<dynamic>([
+      ordersFuture,
+      productsFuture,
+      storeFuture,
+    ]);
+    final ordersRes = results[0];
+    final productsRes = results[1];
+    final storeResult = results[2];
 
     if (!mounted) return;
 
@@ -427,26 +435,34 @@ class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
               child: Column(
                 children: [
                   ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
                     leading: const Icon(
                       Icons.receipt_long_outlined,
                       color: AppColors.primary,
                     ),
-                    title: const Text('Store Orders Stream'),
-                    subtitle: const Text(
-                      'View incoming customer orders and update status',
+                    title: const Text(
+                      'Store Orders Stream',
+                      style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => widget.onNavigateTab?.call(1),
                   ),
                   const Divider(height: 1),
                   ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
                     leading: const Icon(
                       Icons.category_outlined,
                       color: Color(0xFF7C3AED),
                     ),
-                    title: const Text('Categories & Sections'),
-                    subtitle: const Text(
-                      'View and manage catalog category aisles',
+                    title: const Text(
+                      'Categories & Sections',
+                      style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => widget.onNavigateTab?.call(3),
@@ -455,6 +471,10 @@ class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
                     const Divider(height: 1),
                     ListTile(
                       key: const Key('store_upload_icon_tile'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
                       leading: _isUploadingIcon
                           ? const SizedBox(
                               width: 22,
@@ -469,9 +489,7 @@ class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
                         _isUploadingIcon
                             ? 'Uploading Store Icon...'
                             : 'Store Brand Icon',
-                      ),
-                      subtitle: const Text(
-                        'Upload JPEG, PNG, or WebP store icon (max 5 MB)',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: _isUploadingIcon
@@ -481,13 +499,17 @@ class _StoreDashboardScreenState extends State<StoreDashboardScreen> {
                     const Divider(height: 1),
                     ListTile(
                       key: const Key('store_manage_banners_tile'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
                       leading: const Icon(
                         Icons.view_carousel_outlined,
                         color: Color(0xFFD97706),
                       ),
-                      title: const Text('Store Banners'),
-                      subtitle: const Text(
-                        'Upload, schedule, and manage banners for this store',
+                      title: const Text(
+                        'Store Banners',
+                        style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () async {
